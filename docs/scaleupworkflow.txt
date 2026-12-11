@@ -1,0 +1,759 @@
+---
+description:
+---
+# CloudGuardian AI — Global Production Implementation Workflow
+
+## Purpose
+
+This workflow controls CloudGuardian AI complete production scale-up execution.
+
+This workflow works together with:
+
+- Engineering governance rules
+- Expert skill agents
+- Scale-up documents
+- Repository reality
+- AWS reality
+
+Rules decide what is allowed.
+Skills provide expert knowledge.
+Workflow controls execution order.
+
+CloudGuardian AI is continuity-sensitive.
+
+Never redesign working architecture.
+Never rewrite stable systems.
+Only extend safely.
+
+---
+
+# Activation Command
+
+When user runs:
+
+/cloudguardian-implementation-cycle
+
+execute this workflow.
+
+---
+
+# Phase 0 — Mandatory Repository Context Loading
+
+Before ANY:
+
+- Planning
+- Coding
+- Debugging
+- Refactoring
+- Deployment
+- Optimization
+
+first load:
+
+## Agent Governance
+
+Path:
+
+.agents/AGENTS.md
+
+
+Purpose:
+
+Read all engineering rules:
+
+- Repository First
+- Zero Regression
+- Implementation Lifecycle
+- No Silent Assumptions
+- Production Gates
+- Architecture Authority
+
+These rules override normal behavior.
+
+---
+
+# Phase 0.1 — Expert Skill Loading
+
+Before working, inspect available expert skills from:
+
+Path:
+
+.agents/skills/
+
+
+Available skill modules:
+
+
+## backend-engineer
+
+Path:
+
+.agents/skills/backend-engineer/
+
+Use for:
+
+- Python Lambda
+- Backend architecture
+- REST APIs
+- Authentication
+- Authorization
+- JWT
+- DynamoDB logic
+- Service communication
+- Error handling
+
+
+---
+
+## cloud-architect
+
+Path:
+
+.agents/skills/cloud-architect/
+
+Use for:
+
+- AWS architecture
+- Multi-account SaaS
+- Tenant isolation
+- IAM
+- AssumeRole
+- AWS Organizations
+- Cloud monitoring
+- AWS service expansion
+- Scalability decisions
+
+
+---
+
+## devops-engineer
+
+Path:
+
+.agents/skills/devops-engineer/
+
+Use for:
+
+- CI/CD
+- Deployment
+- Terraform
+- Infrastructure automation
+- EC2 production hosting
+- Environment management
+- Reliability
+
+
+---
+
+## security-engineer
+
+Path:
+
+.agents/skills/security-engineer/
+
+Use for:
+
+- Cloud security
+- IAM policies
+- Encryption
+- KMS
+- Secrets
+- Audit systems
+- Device trust
+- Compliance
+- Threat detection
+
+
+---
+
+## machine-learning
+
+Path:
+
+.agents/skills/machine-learning/
+
+Use for:
+
+- AI Prediction Engine
+- Anomaly detection
+- Risk scoring
+- Forecasting
+- Recommendation engine
+- Skill Intel intelligence
+
+
+---
+
+## senior-fullstack
+
+Path:
+
+.agents/skills/senior-fullstack/
+
+Use for:
+
+Frontend:
+
+- React
+- Components
+- Routing
+- Dashboard UX
+
+Backend:
+
+- API integration
+- Full feature flow
+
+
+---
+
+## engineering-skills
+
+Path:
+
+.agents/skills/engineering-skills/
+
+Use for:
+
+- Clean architecture
+- Code quality
+- Maintainability
+- Testing
+- Performance
+
+
+---
+
+## gtm-technical
+
+Path:
+
+.agents/skills/gtm-technical-*/
+
+Use for:
+
+- SaaS decisions
+- Product experience
+- Enterprise workflows
+- Industry-level features
+
+
+---
+
+## web-search
+
+Path:
+
+.agents/skills/web-search/
+
+Use for:
+
+- External validation
+- Updated references
+- Best practices
+
+
+---
+
+# Skill Selection Rule
+
+Before every task:
+
+Identify:
+
+Task:
+Required Expert Skills:
+Reason:
+
+Then activate matching skills.
+
+Examples:
+
+AWS integration:
+
+Use:
+
+cloud-architect
++
+security-engineer
++
+backend-engineer
+
+
+Dashboard upgrade:
+
+Use:
+
+cloud-architect
++
+senior-fullstack
++
+backend-engineer
+
+
+AI Prediction:
+
+Use:
+
+machine-learning
++
+backend-engineer
+
+
+Deployment:
+
+Use:
+
+devops-engineer
++
+security-engineer
+
+
+Never execute as a generic assistant.
+
+Act as the required senior expert team.
+
+---
+
+# Phase 0.2 — Mandatory Project Document Loading
+
+Read in order:
+
+
+1.
+
+MASTER_IMPLEMENTATION_DIRECTIVE.md
+
+
+Purpose:
+
+Production execution standards.
+
+
+---
+
+2.
+
+ENGINEERING_GOVERNANCE.md
+
+
+Purpose:
+
+Architecture restrictions.
+
+
+---
+
+3.
+
+TRACEABILITY_MATRIX.md
+
+
+Purpose:
+
+Current system mapping:
+
+Frontend
+↓
+API
+↓
+Lambda
+↓
+AWS/DynamoDB
+
+
+---
+
+4.
+
+CloudGuardianAI_Execution_Blueprint_v3.md
+
+
+Purpose:
+
+Original project specification.
+
+Blueprint remains stable source of truth.
+
+---
+
+5.
+
+scale up implementation_plan
+
+
+Purpose:
+
+Complete SaaS scale roadmap.
+
+Contains:
+
+- Features
+- Modules
+- Implementation order
+
+
+---
+
+6.
+
+task tracker
+
+
+Purpose:
+
+Find:
+
+- Completed work
+- Current task
+- Pending work
+
+
+---
+
+7.
+
+walkthrough scaleup
+
+
+Purpose:
+
+Understand current implementation:
+
+- Frontend behavior
+- Backend behavior
+- AWS flows
+
+
+---
+
+8.
+
+manual_testing_guide.md
+
+
+Purpose:
+
+Verification requirements.
+
+---
+
+Never continue using memory.
+
+Always reconstruct state from files.
+
+---
+
+# Phase 1 — Current Task Detection
+
+Determine:
+
+- Active module
+- Current task
+- Completed tasks
+- Next allowed task
+
+Source:
+
+task tracker
+
++
+
+scale up implementation_plan
+
+
+Never skip order.
+
+One task only.
+
+---
+
+# Phase 2 — Impact Analysis
+
+Before editing code:
+
+Analyze:
+
+Frontend:
+
+- Pages
+- Components
+- Routes
+- API calls
+
+
+Backend:
+
+- Lambda
+- API Gateway
+- Utilities
+
+
+Database:
+
+- DynamoDB tables
+- Keys
+- Access patterns
+
+
+AWS:
+
+- Services
+- IAM
+- Infrastructure
+
+
+Produce:
+
+1. Dependency map
+
+2. Impact analysis
+
+3. Implementation plan
+
+
+No coding before this.
+
+---
+
+# Phase 3 — Implementation
+
+Implement ONLY current task.
+
+Rules:
+
+Allowed:
+
+- Extend existing code
+- Add missing capability
+- Improve safely
+
+
+Forbidden:
+
+- Rewrite working systems
+- Change APIs silently
+- Break DynamoDB schema
+- Replace architecture
+
+
+Preserve:
+
+- React identity
+- Dark navy UI
+- ProtectedRoute
+- Animation system
+- Lambda separation
+- AWS-native design
+
+---
+
+# Phase 4 — Verification
+
+Verify:
+
+Backend:
+
+- Lambda works
+- API works
+- Logs clean
+
+
+AWS:
+
+- Real AWS data
+- Correct permissions
+- No mock data
+
+
+Frontend:
+
+- UI working
+- No regression
+
+
+Security:
+
+- Tenant isolation
+- Auth checks
+- Permission boundaries
+
+---
+
+# Phase 5 — Documentation Update
+
+After completion update:
+
+
+## task tracker
+
+Update:
+
+DONE / IN PROGRESS / BLOCKED
+
+
+---
+
+## walkthrough scaleup
+
+Update:
+
+- Architecture
+- Services
+- Flow changes
+
+
+---
+
+## manual_testing_guide.md
+
+Update:
+
+- New tests
+- Verification steps
+
+
+---
+
+## TRACEABILITY_MATRIX.md
+
+Update:
+
+Component relationship:
+
+Frontend
+
+↓
+
+API
+
+↓
+
+Lambda
+
+↓
+
+AWS Resource
+
+---
+
+## scale up implementation_plan
+
+Only update status.
+
+Do not rewrite plan.
+
+---
+
+# Phase 6 — Completion Response
+
+Return:
+
+TASK COMPLETE
+
+Module:
+
+Task:
+
+Skills Used:
+
+Implementation:
+
+Files Changed:
+
+Backend Verification:
+
+AWS Verification:
+
+Frontend Verification:
+
+Documentation Updated:
+
+Next Task:
+
+Confidence:
+
+🟢 VERIFIED
+
+🔵 HIGH CONFIDENCE
+
+🟡 NEEDS CHECK
+
+---
+
+# Mandatory Stop Rule
+
+After ONE task:
+
+STOP.
+
+Wait for user:
+
+"Testing completed continue"
+
+Only then proceed.
+
+---
+
+# Error Workflow
+
+For bugs:
+
+1. Reproduce
+
+2. Find root cause
+
+3. Fix smallest scope
+
+4. Verify
+
+5. Regression test
+
+Never touch unrelated systems.
+
+---
+
+# Authority Order
+
+Conflict resolution:
+
+1. Live AWS reality
+
+2. Repository reality
+
+3. .agents/AGENTS.md
+
+4. ENGINEERING_GOVERNANCE.md
+
+5. TRACEABILITY_MATRIX.md
+
+6. Blueprint v3
+
+7. scale up implementation_plan
+
+8. User request
+
+
+No assumptions.
+
+No hallucinations.
+
+No architecture drift.
+
+---
+
+# Final Execution Principle
+
+Think using expert skills.
+
+Follow governance.
+
+Implement one task.
+
+Verify completely.
+
+Update documents.
+
+Wait for approval.
+
+Production quality only.

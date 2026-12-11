@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "skills": {
+    "Security Engineer": {
+      "source": "daffy0208/ai-dev-standards",
+      "sourceType": "github",
+      "skillPath": "skills/security-engineer/SKILL.md",
+      "computedHash": "4c7978f9cabf9a0c9def4c1f64c526e1037a866b3ae0126e4af64769244c01aa"
+    },
+    "backend-engineer": {
+      "source": "siviter-xyz/dot-agent",
+      "sourceType": "github",
+      "skillPath": "skills/backend-engineer/SKILL.md",
+      "computedHash": "7fb25764272b305f875e879edf17232a4949930d23ad5223de1f54537fe2cece"
+    },
+    "cloud-architect": {
+      "source": "jeffallan/claude-skills",
+      "sourceType": "github",
+      "skillPath": "skills/cloud-architect/SKILL.md",
+      "computedHash": "78a785e1fa0e5481b8caebd5feee12773ba47afb08e3422f8f3444a9362d0e2d"
+    },
+    "devops-engineer": {
+      "source": "jeffallan/claude-skills",
+      "sourceType": "github",
+      "skillPath": "skills/devops-engineer/SKILL.md",
+      "computedHash": "b5fefdd43470cf510937c882440fb0759327adfe4a21b511829e545e5faa988e"
+    },
+    "engineering-skills": {
+      "source": "alirezarezvani/claude-skills",
+      "sourceType": "github",
+      "skillPath": "engineering-team/skills/engineering-skills/SKILL.md",
+      "computedHash": "9ed11d5aa353593a0ac5eef1d77bf6370f34c46291594f18ea8b35fdd1f731bc"
+    },
+    "gtm-technical-product-pricing": {
+      "source": "github/awesome-copilot",
+      "sourceType": "github",
+      "skillPath": "skills/gtm-technical-product-pricing/SKILL.md",
+      "computedHash": "d5d8428507f3f2ab29feb3cc09b360e6faafcef8ef53899c63898e56d1b9f401"
+    },
+    "machine-learning": {
+      "source": "mindrally/skills",
+      "sourceType": "github",
+      "skillPath": "machine-learning/SKILL.md",
+      "computedHash": "5683168b790d3402074da2555c27bd17dc5fde513c69c4d3a1f8ad2210fbc565"
+    },
+    "senior-fullstack": {
+      "source": "alirezarezvani/claude-skills",
+      "sourceType": "github",
+      "skillPath": "engineering-team/skills/senior-fullstack/SKILL.md",
+      "computedHash": "644dfccf8486789f81dcb6123d50c352cc6bcf6c62d1da2da71f012a2d97d1a2"
+    },
+    "web-search": {
+      "source": "claude-office-skills/skills",
+      "sourceType": "github",
+      "skillPath": "web-search/SKILL.md",
+      "computedHash": "2f9c8a0b24a8e9856018bb77a4ffa33717f9dda817c546bfc154171800bc1257"
+    }
+  }
+}

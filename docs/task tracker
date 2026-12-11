@@ -1,0 +1,260 @@
+# Execution Task Tracker (Version 3 Plan)
+
+## Pre-Execution Gates
+- `[x]` **Gate 1: Phase 4 Completion Check**
+  - Verify Phase 4C (Behavioral Temporal Engine) is STABLE
+  - Verify Phase 4D (Billing Service Upgrade) is STABLE
+  - Verify Phase 4E (Advisor V2) is STABLE
+  - Verify Phase 4F (Recharts Dashboard Upgrade) is STABLE
+
+## Module A — Multi-Tenant Identity Foundation
+- `[x]` **A.1 — Organization + Tenant Hierarchy**
+- `[x]` **A.2 — In-Tenant RBAC**
+- `[x]` **A.2.1 — SUPEROWNER vs TEAMOWNER Database Retrofit** (NEW)
+- `[x]` **A.3 — Organization Invite System**
+- `[x]` **A.4 — Account Ownership Transfer**
+- `[x]` **A.4.1 — Global SUPEROWNER Transfer Logic** (NEW)
+- `[x]` **A.5 — Emergency Account Recovery**
+- `[x]` **A.6 — Bulk "Kill All Sessions"**
+- `[x]` **A.7 — API Rate Limits Per Tenant**
+- `[x]` **A.8 — Tenant Usage Quotas**
+- `[x]` **A.8.1 — SUPEROWNER Quota Bypass Enforcement** (NEW)
+- `[x]` **A.9 — API Keys for Programmatic Access**
+- `[x]` **A.10 — Audit Export**
+
+## Module B — Auth Hardening
+- `[x]` **B.1 — Access + Refresh Token System**
+- `[x]` **B.2 — Optional TOTP MFA**
+- `[x]` **B.3 — Masked Session Token Display**
+- `[x]` **B.4 — Session Events → Alert Cross-Link**
+
+## Module C — Cross-Account AWS Onboarding
+- `[x]` **C.1 — AWS Connection Service**
+- `[x]` **C.2 — Connect AWS Account Frontend Flow**
+
+## Module D — Tenant Data Isolation Retrofit
+- `[x]` **Gate 2: Live DynamoDB PK Verification**
+- `[x]` **D.0 — Gate Check (PK Verification)**
+- `[x]` **D.1 — Mandatory TenantId Filters (Backfill & GSIs)**
+- `[x]` **D.2 — Isolation Test Suite**
+
+## Module E — Encryption Architecture
+- `[x]` **E.1 — KMS Encryption for Sensitive Fields**
+- `[x]` **E.2 — cg_encryption_metadata Table**
+- `[x]` **E.3 — Enterprise Mode (Deferred)**
+- `[x]` **E.4 — TLS 1.3 Verification**
+
+## Module F — Envelope Data Verification
+- `[x]` **F.1 — Universal Data Wrapper**
+- `[x]` **F.2 — Frontend Envelope Extraction**
+- `[x]` **F.3 — Dashboard Verification Badges**
+- `[x]` **F.4 — Verification Middleware**
+
+## Module G — Discovery Engine
+- `[x]` **G.1 — Universal Asset Inventory**
+- `[x]` **G.2 — Continuous Polling System**
+- `[x]` **G.3 — Metadata Tagging & Enrichment**
+- `[x]` **G.4 — Asset View (Frontend)**
+
+## Module G.5 — Advisor V3
+- `[x]` **G.5.1 — 5-Pillar Architecture Expansion**
+- `[x]` **G.5.2 — Real-Time Advisor Dashboard**
+
+## Module H — Health & AI Prediction
+- `[x]` **H.1 — Universal Health Score**
+- `[x]` **H.2 — AI Cost/Risk Prediction Models**
+- `[x]` **H.3 — Free Tier Tracking**
+
+## Module I — Dashboard Command Center Upgrade
+- `[x]` **I.1 — New Dashboard Cards (Additive)**
+- `[x]` **I.2 — Free Tier Guardian Card (Full Version)**
+- `[x]` **I.3 — Tenant-Facing Health Bar**
+- `[x]` **I.4 — Resource Summary Strip + Universal Status Callouts**
+
+## Module J — Alert Intelligence Engine V2
+- `[x]` **J.1 — Root Cause Pipeline**
+- `[x]` **J.2 — Alert Lifecycle State Machine**
+- `[x]` **J.3 — Active vs. Archive Split**
+- `[x]` **J.4 — Deduplication**
+- `[x]` **J.5 — Notification Intelligence**
+
+## Module K — Sessions & Device Trust
+- `[x]` **K.1 — IP Capture Fix**
+- `[x]` **K.2 — Device Fingerprinting**
+- `[x]` **K.3 — Revoke-Session Flow Fix**
+- `[x]` **K.4 — Sessions.js Restructuring**
+- `[x]` **K.5 — Admin View: Suspicious Activity**
+
+## Module L — Security Posture
+- `[x]` **L.1 — Security Posture Engine**
+- `[x]` **L.2 — Compliance Engine**
+- `[x]` **L.3 — Attack Path Analysis**
+- `[x]` **L.4 — Remediation Intelligence**
+- `[x]` **L.5 — Security Timeline**
+- `[x]` **L.6 — Security Learning Connection**
+- `[x]` **L.7 — Immutable Audit Trail**
+- `[x]` **L.8 — Security Command Center (Frontend)**
+- `[x]` **L.9 — Tenant-Scoped Queries**
+- `[x]` **L.10 — Active vs. Archive Audit Split (Frontend)**
+
+## Module M — Governance Engine
+- `[x]` **M.1 — Per-Service Policy Engine**
+# Execution Task Tracker (Version 3 Plan)
+
+## Pre-Execution Gates
+- `[x]` **Gate 1: Phase 4 Completion Check**
+  - Verify Phase 4C (Behavioral Temporal Engine) is STABLE
+  - Verify Phase 4D (Billing Service Upgrade) is STABLE
+  - Verify Phase 4E (Advisor V2) is STABLE
+  - Verify Phase 4F (Recharts Dashboard Upgrade) is STABLE
+
+## Module A — Multi-Tenant Identity Foundation
+- `[x]` **A.1 — Organization + Tenant Hierarchy**
+- `[x]` **A.2 — In-Tenant RBAC**
+- `[x]` **A.2.1 — SUPEROWNER vs TEAMOWNER Database Retrofit** (NEW)
+- `[x]` **A.3 — Organization Invite System**
+- `[x]` **A.4 — Account Ownership Transfer**
+- `[x]` **A.4.1 — Global SUPEROWNER Transfer Logic** (NEW)
+- `[x]` **A.5 — Emergency Account Recovery**
+- `[x]` **A.6 — Bulk "Kill All Sessions"**
+- `[x]` **A.7 — API Rate Limits Per Tenant**
+- `[x]` **A.8 — Tenant Usage Quotas**
+- `[x]` **A.8.1 — SUPEROWNER Quota Bypass Enforcement** (NEW)
+- `[x]` **A.9 — API Keys for Programmatic Access**
+- `[x]` **A.10 — Audit Export**
+
+## Module B — Auth Hardening
+- `[x]` **B.1 — Access + Refresh Token System**
+- `[x]` **B.2 — Optional TOTP MFA**
+- `[x]` **B.3 — Masked Session Token Display**
+- `[x]` **B.4 — Session Events → Alert Cross-Link**
+
+## Module C — Cross-Account AWS Onboarding
+- `[x]` **C.1 — AWS Connection Service**
+- `[x]` **C.2 — Connect AWS Account Frontend Flow**
+
+## Module D — Tenant Data Isolation Retrofit
+- `[x]` **Gate 2: Live DynamoDB PK Verification**
+- `[x]` **D.0 — Gate Check (PK Verification)**
+- `[x]` **D.1 — Mandatory TenantId Filters (Backfill & GSIs)**
+- `[x]` **D.2 — Isolation Test Suite**
+
+## Module E — Encryption Architecture
+- `[x]` **E.1 — KMS Encryption for Sensitive Fields**
+- `[x]` **E.2 — cg_encryption_metadata Table**
+- `[x]` **E.3 — Enterprise Mode (Deferred)**
+- `[x]` **E.4 — TLS 1.3 Verification**
+
+## Module F — Envelope Data Verification
+- `[x]` **F.1 — Universal Data Wrapper**
+- `[x]` **F.2 — Frontend Envelope Extraction**
+- `[x]` **F.3 — Dashboard Verification Badges**
+- `[x]` **F.4 — Verification Middleware**
+
+## Module G — Discovery Engine
+- `[x]` **G.1 — Universal Asset Inventory**
+- `[x]` **G.2 — Continuous Polling System**
+- `[x]` **G.3 — Metadata Tagging & Enrichment**
+- `[x]` **G.4 — Asset View (Frontend)**
+
+## Module G.5 — Advisor V3
+- `[x]` **G.5.1 — 5-Pillar Architecture Expansion**
+- `[x]` **G.5.2 — Real-Time Advisor Dashboard**
+
+## Module H — Health & AI Prediction
+- `[x]` **H.1 — Universal Health Score**
+- `[x]` **H.2 — AI Cost/Risk Prediction Models**
+- `[x]` **H.3 — Free Tier Tracking**
+
+## Module I — Dashboard Command Center Upgrade
+- `[x]` **I.1 — New Dashboard Cards (Additive)**
+- `[x]` **I.2 — Free Tier Guardian Card (Full Version)**
+- `[x]` **I.3 — Tenant-Facing Health Bar**
+- `[x]` **I.4 — Resource Summary Strip + Universal Status Callouts**
+
+## Module J — Alert Intelligence Engine V2
+- `[x]` **J.1 — Root Cause Pipeline**
+- `[x]` **J.2 — Alert Lifecycle State Machine**
+- `[x]` **J.3 — Active vs. Archive Split**
+- `[x]` **J.4 — Deduplication**
+- `[x]` **J.5 — Notification Intelligence**
+
+## Module K — Sessions & Device Trust
+- `[x]` **K.1 — IP Capture Fix**
+- `[x]` **K.2 — Device Fingerprinting**
+- `[x]` **K.3 — Revoke-Session Flow Fix**
+- `[x]` **K.4 — Sessions.js Restructuring**
+- `[x]` **K.5 — Admin View: Suspicious Activity**
+
+## Module L — Security Posture
+- `[x]` **L.1 — Security Posture Engine**
+- `[x]` **L.2 — Compliance Engine**
+- `[x]` **L.3 — Attack Path Analysis**
+- `[x]` **L.4 — Remediation Intelligence**
+- `[x]` **L.5 — Security Timeline**
+- `[x]` **L.6 — Security Learning Connection**
+- `[x]` **L.7 — Immutable Audit Trail**
+- `[x]` **L.8 — Security Command Center (Frontend)**
+- `[x]` **L.9 — Tenant-Scoped Queries**
+- `[x]` **L.10 — Active vs. Archive Audit Split (Frontend)**
+
+## Module M — Governance Engine
+- `[x]` **M.1 — Per-Service Policy Engine**
+- `[x]` **M.2 — Compound Policy Rules**
+- `[x]` **M.3 — Universal Approval Workflow**
+- `[x]` **M.4 — Role-Based Enforcement**
+- `[x]` **M.5 — Emergency Break-Glass**
+- `[x]` **M.6 - Notification Preferences**
+- `[x]` **M.7 - Deep Integrity Scan**
+- `[x]` **M.8 - Universal Change Approval Workflow Engine**
+- `[x]` **M.9 - Emergency Response Center**
+
+## Module N — Autonomous Optimization
+- `[ ]` **N.1 — Resource Rightsizing**
+- `[ ]` **N.2 — Idle Resource Termination**
+- `[ ]` **N.3 — Reserved Instance Recommendations**
+- `[ ]` **N.4 — Optimization Dashboard**
+
+## Module O — SaaS Admin Center
+- `[ ]` **O.1 — SaaS Admin RBAC**
+- `[ ]` **O.2 — Tenant Overview**
+- `[ ]` **O.3 — Platform Health**
+- `[ ]` **O.4 — Global Alert Feed**
+- `[ ]` **O.5 — Incident Command Center**
+- `[ ]` **O.6 — Feature Flags / Toggles**
+- `[ ]` **O.7 — Custom Role Definitions**
+- `[ ]` **O.8 — Reporting Engine**
+- `[ ]` **O.9 — System Logs Viewer**
+- `[ ]` **O.10 — SaaS Admin Action Audit Trail**
+- `[ ]` **O.11 — Cross-Tenant Security Operations Center**
+- `[ ]` **O.12 — Assume Role (Impersonation) Engine** (NEW)
+- `[ ]` **O.13 — Global Broadcast System** (NEW)
+- `[ ]` **O.14 — Tenant Suspension (Kill Switch)** (NEW)
+
+## Module P — Career Intelligence
+- `[ ]` **P.1 — Market Salary Data Integration**
+- `[ ]` **P.2 — Demand Trend Analysis**
+- `[ ]` **P.3 — Certification ROI Calculator**
+- `[ ]` **P.4 — Skill Gap Analysis**
+- `[ ]` **P.5 — Personalized Learning Paths**
+- `[ ]` **P.6 — Resume Enhancer (AI)**
+- `[ ]` **P.7 — Interview Prep Simulator**
+- `[ ]` **P.8 — Job Match Engine**
+- `[ ]` **P.9 — Career Trajectory Visualization**
+- `[ ]` **P.10 — Mentorship Matching (Deferred)**
+- `[ ]` **P.11 — Community Leaderboards (Deferred)**
+- `[ ]` **P.12 — Profile Page Overhaul**
+- `[ ]` **P.13 — Certifications Endpoint**
+
+## Module Q — Production Gates
+- `[ ]` **Q.1 — Terraform Validation**
+- `[ ]` **Q.2 — Lambda/API Route Regression Check**
+- `[ ]` **Q.3 — Cross-Tenant Isolation Test**
+- `[ ]` **Q.4 — Secrets Manager Verification**
+- `[ ]` **Q.5 — DynamoDB Scaling Plan**
+- `[ ]` **Q.6 — TLS/HTTPS Enforcement**
+- `[ ]` **Q.7 — Load Testing (Deferred)**
+- `[ ]` **Q.8 — Disaster Recovery Drill**
+- `[ ]` **Q.9 — Security Pen-Test**
+- `[ ]` **Q.10 — Documentation Audit**
+- `[ ]` **Q.11 — Final Release Sign-Off**

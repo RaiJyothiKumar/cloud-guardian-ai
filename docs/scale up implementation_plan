@@ -1,0 +1,1569 @@
+# ☁️ CloudGuardian AI — Final Implementation Plan
+## Scale-Up: Single-Tenant Demo → Production Multi-Tenant SaaS
+### Version 3 (Final) | Modules A → Q + G.5 | Dependency-Ordered
+
+---
+
+## 📍 Current Baseline (What Exists Today)
+
+| Layer | Current Reality |
+|-------|----------------|
+| Auth | Single 24-hr JWT · No refresh tokens · No MFA · No tenantId |
+| AWS Scope | 1 hardcoded EC2 instance (`i-0663beb3fea2f8cd5`) · No cross-account |
+| Data Isolation | None — all users share all DynamoDB data |
+| Data Verification | None — no provenance, no live/cached/failed states |
+| Resource Coverage | EC2 only via CloudWatch |
+| Alerts | Message-only · No root cause · No evidence · No lifecycle |
+| Sessions | IP: unknown · Revoke = blank screen |
+| Security | Static score · No breakdown · No evidence trail |
+| Settings | Flat email→threshold · No per-service · No tenant scope |
+| Skills/Career | Phase 5 live, single-tenant, no evidence/confidence |
+| CI/CD | None |
+
+**Live today**: 17 features · 10 React pages · 16+ Lambdas · 10 DynamoDB tables · API Gateway at `https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod`
+
+---
+
+## 🔒 Protected Contracts (Zero Change — Ever)
+
+| Contract | Rule |
+|----------|------|
+| All existing DynamoDB PKs | Immutable |
+| All existing API response schemas | Immutable (extensions only) |
+| Dark navy theme + sidebar layout | Immutable |
+| ProtectedRoute pattern (localStorage token) | Immutable |
+| AnimatePresence page transitions | Immutable |
+| Toast notification system | Immutable |
+| OnboardingWizard flow | Immutable |
+| API base URL | Immutable |
+
+---
+
+## ⚠️ Two Mandatory Pre-Execution Gates
+
+### Gate 1 — Phase 4 Completion (Before Module A)
+Module A touches `auth-service` and `Dashboard.js` — the same files Phase 4 work is modifying. These cannot be concurrent.
+
+```
+□ Phase 4C — Behavioral Temporal Engine    → STABLE COMMIT
+□ Phase 4D — Billing Service Upgrade       → STABLE COMMIT
+□ Phase 4E — Advisor V2 (single-tenant)    → STABLE COMMIT
+□ Phase 4F — Recharts Dashboard Upgrade    → STABLE COMMIT
+─────────────────────────────────────────────────────────
+ALL 4 STABLE → Module A begins
+```
+
+### Gate 2 — Live DynamoDB PK Verification (Before Module D)
+Run `aws dynamodb describe-table --table-name <X> --query "Table.KeySchema"` on all 9 existing tables and verify against:
+
+| Table | Expected PK | Expected SK |
+|-------|-------------|-------------|
+| `cg_users` | `email` (S) | — |
+| `cg_settings` | `email` (S) | — |
+| `cg_alerts` | `alertId` (S) | — |
+| `cg_audit_logs` | `userId` (S) | `timestamp` (S) |
+| `cg_sessions` | `sessionId` (S) | — |
+| `cg_predictions` | `email` (S) | — |
+| `cg_billing_history` | `recordId` (S) | — |
+| `cg_skill_profiles` | `userId` (S) | — |
+| `cg_career_profiles` | `userId` (S) | — |
+
+**Any discrepancy = stop, update Traceability Matrix, revise Module D plan — then proceed.**
+
+---
+
+## 🗺️ Dependency Chain
+
+```
+A (tenants exist)
+  → B (auth hardened)
+    → C (cross-account trust)
+      → D (data isolated) ← Gate 2 runs here
+        → E (encrypted)
+          → F ← HARD GATE (no module below renders without this)
+            → G (discover everything)
+              → G.5 (advisor across everything)
+                → H (predict on everything + free tier)
+                  → I (dashboard upgrade)
+                  → J (alert intelligence + notifications)
+                  → K (sessions + device trust)
+                  → L (security posture + compliance)
+                  → M (governance + approval engine)
+                    → N (autonomous optimization)
+                      → O (admin command center)
+                        → Q (production gate — wraps all)
+P (Career Intelligence — parallel, needs only A)
+```
+
+---
+
+## 📦 All New DynamoDB Tables (19 tables, all additive)
+
+| Table | PK | SK | Purpose | Module |
+|-------|----|----|---------|--------|
+| `cg_tenants` | `tenantId` | — | Org metadata, plan, quotas | A |
+| `cg_organizations` | `orgId` | — | Org profile, ownership, transfer history | A |
+| `cg_tenant_members` | `tenantId` | `userId` | In-tenant RBAC roles | A |
+| `cg_invites` | `inviteToken` | — | Pending invite state | A |
+| `cg_api_keys` | `keyId` | — | Per-tenant programmatic API keys | A |
+| `cg_refresh_tokens` | `tokenId` | — | Hashed refresh tokens + rotation chain | B |
+| `cg_aws_accounts` | `tenantId` | `awsAccountId` | Role ARN, externalId (encrypted), connection status | C |
+| `cg_encryption_metadata` | `tenantId` | — | KMS key ARN, encryption mode | E |
+| `cg_resource_metadata` | `resourceId` | — | Normalized resource inventory (GSI: tenantId) | G |
+| `cg_advisor_findings` | `findingId` | — | Universal 5-pillar advisor results | G.5 |
+| `cg_free_tier_tracking` | `tenantId` | `service#date` | Per-service free-tier usage + forecast | H |
+| `cg_notification_channels` | `tenantId` | `channelId` | Slack/Teams/webhook routing config | J |
+| `cg_compliance_controls` | `tenantId` | `controlId` | CIS/SOC2/ISO27001 per-control pass/fail | L |
+| `cg_attack_paths` | `tenantId` | `pathId` | Attack path graph nodes + edges | L |
+| `cg_governance_policies` | `tenantId` | `service` | Per-service policies (replaces flat threshold) | M |
+| `cg_policy_history` | `tenantId` | `timestamp` | Policy change log for rollback | M |
+| `cg_approval_requests` | `requestId` | — | Universal change approval workflow state | M |
+| `cg_market_data` | `roleId` | `location` | Salary ranges, demand trends, cert ROI | P |
+| `cg_saas_admin_logs` | `eventId` | — | SaaS-admin action audit trail | O |
+
+---
+
+# MODULE A — Multi-Tenant Identity Foundation
+
+**Goal**: Introduce Organization → Tenant → User hierarchy. Every future feature scoped by `tenantId`. Additive only — existing single-user login continues working.
+
+## A.1 — Organization + Tenant Hierarchy
+
+**Backend (`auth-service` extended):**
+- Signup creates a `tenantId` (UUID) for the first user of an org
+- Subsequent invited users join an existing `tenantId`
+- JWT payload gains `tenantId` alongside existing `email`, `role`
+- Helper function `get_tenant_id(email)` added — used by every Lambda going forward
+- Old JWTs without `tenantId` decode gracefully (absent field handled, not rejected)
+
+**New tables:**
+- `cg_tenants` — `{tenantId, organizationName, plan, quotas{maxAccounts, maxResources, maxAlerts, maxSessions}, createdAt}`
+- `cg_organizations` — `{orgId, ownerId, createdAt, transferHistory[]}`
+
+**Backfill:** Existing `cg_users` rows get a default `tenantId` (assign existing user to a "default" tenant so no existing data breaks)
+
+**Frontend:** Store `tenantId` in the existing `cg_user` localStorage blob. Add "Organization" field to Signup for first user only.
+
+## A.2 — In-Tenant RBAC & Global SUPEROWNER Definition
+
+> Distinct from Module O's SaaS-admin RBAC. This introduces the strict distinction between global and workspace roles.
+
+**Absolute Role Clarity**:
+- **SUPEROWNER (Global)**: The creator of the platform has the global database role `SUPEROWNER` (i.e., `cg_users.role == 'SUPEROWNER'`). This unlocks the global god-mode dashboard.
+- **TEAMOWNER (Workspace)**: Customers who buy a subscription get the in-tenant role `TEAMOWNER` (`cg_tenant_members.role == 'TEAMOWNER'`). They have absolute power over their own team, but zero global platform privileges.
+- **Professional Display Names**: In the UI, the SUPEROWNER will be displayed with formatted initials or names (e.g., "RJK") instead of raw emails.
+
+**Workspace Roles:** TEAMOWNER · ADMIN · ENGINEER · VIEWER
+
+| Role | What They Can Do |
+|------|-----------------|
+| TEAMOWNER | Full access, billing, ownership transfer, delete org |
+| ADMIN | All resources, invite/remove members, policy changes |
+| ENGINEER | Read/write resources, trigger actions (no billing/policy) |
+| VIEWER | Read-only across all pages |
+
+**New Lambda:** `rbac-service` — enforces `require_min_role(jwt_claims, minimum_role)` before every sensitive operation. Every existing Lambda gains this guard.
+
+**New table:** `cg_tenant_members` — `{tenantId, userId, role, invitedBy, joinedAt}`
+
+## A.3 — Organization Invite System
+
+**Backend:**
+- `POST /invite` — Admin sends invite (email + pre-assigned role) → creates `cg_invites` row: `{inviteToken, tenantId, role, expiresAt, status: PENDING}`
+- `GET /invite/{token}` — validate token
+- `POST /accept-invite?token=...` — creates user, assigns role, marks invite ACCEPTED
+- `DELETE /invite/{token}` — revoke pending invite
+
+**New table:** `cg_invites`
+
+**Frontend:** "Team Members" sub-section in Settings.js — member list, roles, pending invites with revoke button
+
+## A.4 — Account Ownership Transfer
+
+- `POST /transfer-ownership` — TEAMOWNER only; requires `newOwnerEmail` + re-auth password
+- **Simultaneous Transfer**: When transferring workspace ownership, the backend verifies if the user is the Platform Owner (`SUPEROWNER`). If so, it simultaneously transfers the global Platform Ownership to the new user.
+- **Immediate Demotion/Promotion**: The old SUPEROWNER is instantly demoted to a regular admin (UI reverts to standard view), while the new owner unlocks the Super Admin UI.
+- Routes through **Module M.7 Universal Approval Workflow** (new owner must confirm)
+- Logged to `cg_audit_logs` + `cg_organizations.transferHistory[]`
+- Old owner demoted to ADMIN (not removed)
+
+## A.5 — Emergency Account Recovery
+
+- Support-initiated recovery (SaaS admin OWNER role only) via `admin-service`
+- Generates 15-min, single-use, KMS-encrypted recovery token → sent to registered recovery email
+- Logged to `cg_audit_logs` with `eventType: EMERGENCY_RECOVERY`
+
+## A.6 — Bulk "Kill All Sessions"
+
+- `POST /revoke-all-sessions` — invalidates every `cg_refresh_tokens` row for the tenantId
+- Returns `{revokedCount, timestamp}`
+- **Frontend:** "Sign Out All Devices" button in Sessions page (additive, alongside existing per-session revoke)
+
+## A.7 — API Rate Limits Per Tenant
+
+- API Gateway usage plans: one plan per tenant tier
+  - Free: 100 req/min · Pro: 1000 req/min · Enterprise: unlimited
+- `cg_tenants.plan` drives usage plan assignment
+- Rate limit headers in every response: `X-RateLimit-Limit`, `X-RateLimit-Remaining`
+
+## A.8 — Tenant Usage Quotas
+
+- `cg_tenants.quotas`: `{maxAccounts, maxResources, maxAlerts, maxSessions}`
+- **SUPEROWNER Bypass**: Any user with `cg_users.role == 'SUPEROWNER'` completely bypasses all system quotas. They are never locked out by a "Quota Exceeded" barrier.
+- Every write checks quota before inserting; returns `429 Quota Exceeded` with `{limit, current, upgradeUrl}`
+
+## A.9 — API Keys for Programmatic Access
+
+- `POST /api-keys` — generates tenant-scoped API key (shown once, then hashed)
+- `cg_api_keys`: `{keyId, tenantId, keyHash, name, createdBy, createdAt, lastUsedAt, expiresAt, status}`
+- API Gateway custom authorizer accepts API key as alternative to JWT
+
+## A.10 — Audit Export
+
+- `GET /audit/export?format=csv|json&from=&to=` — streams filtered `cg_audit_logs`
+- Large exports (>10MB): presigned S3 URL
+- **Frontend:** Export button on AuditTrail.js with format selector and date range picker
+
+**Verification:**
+- ✅ Existing user (`govindurai1981@gmail.com`) still logs in with valid JWT
+- ✅ New signup produces `tenantId` + `cg_tenants` row
+- ✅ All existing endpoints (`/status`, `/alerts`, `/settings`) work with old no-tenant JWT
+- ✅ VIEWER role cannot call any write endpoint
+- ✅ Invite flow: send → accept → member appears in team list
+
+---
+
+# MODULE B — Auth Hardening
+
+**Goal**: Short-lived access tokens (15 min) + rotating refresh tokens (30 days). Optional TOTP MFA. Zero forced logout of existing sessions.
+
+## B.1 — Access + Refresh Token System
+
+**Backend (`auth-service` extended):**
+- Login now issues:
+  - `accessToken` — 15 min expiry, HS256, contains `{email, tenantId, role}`
+  - `refreshToken` — 30 days, stored hashed in `cg_refresh_tokens`
+- `POST /refresh` — validates hash against `cg_refresh_tokens`, rotates token, issues new access token
+- Existing 24-hr JWTs continue to work until natural expiry — no forced logout
+
+**New table:** `cg_refresh_tokens` — `{tokenId, userId, tenantId, tokenHash, createdAt, expiresAt, rotatedFrom}`
+
+**Frontend:** Existing fetch wrapper gains silent-refresh logic: on `401`, call `/refresh` once before forcing logout. No layout changes.
+
+## B.2 — Optional TOTP MFA
+
+- `cg_users` gains `totpSecret`, `mfaEnabled` (default false — zero behavior change for non-MFA users)
+- TOTP is an additional second factor on login only
+
+## B.5 — Assume Role (Impersonation) Engine
+- **Consent-Based Access**: Impersonation is strictly locked by default. A tenant must explicitly click a "Grant Support Access (24h)" toggle in their settings before the Platform Owner can log in.
+- **Zero-Knowledge Data Masking**: Even when support access is granted, the backend detects the "Impersonation Token" and automatically masks all highly sensitive data. AWS Account IDs, IAM Role ARNs, and billing details are redacted (`AWS Account: ****-****-1234`).
+- **Support Troubleshooting**: When consent is active, SUPEROWNER clicks "Log in as this Tenant" to see their exact UI layout and debug errors.
+
+## B.6 — Global Broadcast System
+- **Push Notifications**: A text input in the Super Admin dashboard to author global messages.
+- **Platform-Wide Banners**: Hitting "Send" instantly pushes a broadcast banner to the top of every single tenant's dashboard.
+
+## B.7 — Tenant Suspension (Kill Switch)
+- **Instant Lockdown**: A "Suspend Account" toggle on the tenant management table.
+- **API Blockade**: Activating the kill switch instantly changes the tenant's status to `SUSPENDED`, dropping all active sessions and blocking all API requests from their users with a `403 Account Suspended` error.
+
+## B.8 — SUPEROWNER Command Center (V1)
+- **Hierarchical Tenant List**: Instead of a flat list, the SUPEROWNER dashboard will display a hierarchical view showing teams and their nested users.
+- **Live Quota Telemetry**: At the team level, real-time progress bars showing exactly how much that team is consuming.
+- **Manual Quota Overrides**: Direct UI controls to manually extend a specific team's quota limit on the fly.
+- **Subscription Control**: Forcibly upgrade a team to "Pro/Enterprise" or downgrade them to "Free" with a single click.
+
+## B.3 — Masked Session Token Display
+
+- `GET /sessions` response: `sessionId` masked as `cg_sess_****{last4}` — full token never exposed in any API response
+
+## B.4 — Session Events → Alert Cross-Link
+
+- New admin login from unrecognized device → alert created in `alert-service` (`eventType: SUSPICIOUS_LOGIN`)
+- Impossible travel detected → CRITICAL alert with evidence: `{oldIP, newIP, timeDelta, distanceKm}`
+- >5 failed login attempts → MEDIUM alert
+
+**Verification:**
+- ✅ Old 24-hr JWT clients continue to work until expiry
+- ✅ `/refresh` correctly rotates and rejects reused/expired tokens
+- ✅ MFA users see second-factor prompt; non-MFA users see zero change
+
+---
+
+# MODULE C — Cross-Account AWS Onboarding
+
+**Goal**: Replace hardcoded EC2 instance model with Datadog-style STS AssumeRole pattern. No stored secret keys, ever.
+
+## C.1 — AWS Connection Service
+
+**New Lambda:** `aws-connection-service`
+- Generates unique `externalId` per tenant
+- Generates CloudFormation/Terraform snippet defining `CloudGuardianCustomerRole` with least-privilege:
+  - `cloudwatch:GetMetricData`, `ec2:Describe*`, `iam:GetAccountSummary`, `ce:GetCostAndUsage`, `s3:GetBucket*`, `lambda:List*`, `lambda:Get*`
+- Runtime: every collector call → `sts.assume_role(roleArn, externalId)` → temporary credentials → scoped API calls
+- Store only: `tenantId`, `awsAccountId`, `roleArn`, `externalId` (KMS-encrypted) — never a secret key
+
+**New table:** `cg_aws_accounts` — `{tenantId, awsAccountId, roleArn, externalId, connectionStatus, regionsEnabled, lastVerifiedAt}`
+
+**Hardcoded instance:** Remains as dev/fallback path only — not removed, not the production path
+
+## C.2 — "Connect AWS Account" Frontend Flow
+
+New page or Settings sub-section:
+1. Shows `externalId` + downloadable CFN/Terraform template
+2. Instructions for creating the IAM role in the customer's AWS account
+3. "Verify Connection" button → calls backend to test AssumeRole
+4. Status: CONNECTED · PENDING · FAILED
+
+**Verification:**
+- ✅ Existing EC2 monitoring continues via hardcoded fallback (no regression)
+- ✅ Test account completes "Connect AWS Account" flow end-to-end
+- ✅ Temporary credentials confirmed not persisted to disk/DynamoDB
+
+---
+
+# MODULE D — Tenant Data Isolation Retrofit
+
+**Goal**: User A can never access User B's data. Additive filters, GSIs, and guards only.
+
+> ⚠️ **Gate 2 runs here** — verify all 9 existing table schemas before writing any GSI
+
+## D.0 — Gate Check (PK Verification)
+Run `describe-table` on all 9 existing tables. Compare to expected schema table. Any discrepancy → stop and revise.
+
+## D.1 — Mandatory TenantId Filters
+
+- Every Lambda handler decodes `tenantId` from JWT
+- Every query/scan adds `tenantId` as a mandatory filter
+- Shared function `require_tenant_match(item, jwt_tenant_id)` — used before returning any single-item result
+- GSI `tenantId-index` added/renamed on 7 tables to enable cross-user/tenant-wide visibility:
+  - `cg_predictions` and `cg_billing_history` (new GSI for tenant-wide rollups/cost breakdowns)
+  - `cg_audit_logs` (new GSI for audit export and tenant-scoped queries)
+  - `cg_alerts` and `cg_sessions` (rename existing `userId-index` to `tenantId-index` for admin session aggregates and shared alerts views)
+  - `cg_users` and `cg_settings` (new GSI)
+- `cg_skill_profiles` and `cg_career_profiles` remain ownership-check-only (no GSI needed as there is no team-wide skill view).
+- **Backfill:** Existing rows in all 9 tables get `tenantId = default_tenant_id`
+
+## D.2 — Isolation Test Suite
+
+- Automated pytest: creates 2 test tenants, seeds data, asserts cross-tenant reads return 0 results across all 9 tables
+- This becomes a CI gate in Module Q — must pass on every deploy
+
+**Verification:**
+- ✅ Two test tenants: tenant A JWT cannot retrieve tenant B's alerts, predictions, or sessions via any endpoint
+- ✅ Existing single-tenant data returns correctly after backfill
+
+---
+
+# MODULE E — Encryption Architecture
+
+**Goal**: KMS encryption for sensitive fields. TLS 1.3 verified.
+
+## E.1 — KMS Encryption for Sensitive Fields
+
+- `externalId` (Module C) and `refreshToken` hashes (Module B) wrapped with KMS Encrypt/Decrypt before DynamoDB writes/reads
+- Confirm a raw DynamoDB item inspection shows ciphertext, not plaintext, for these fields
+
+## E.2 — `cg_encryption_metadata` Table
+
+- `{tenantId, mode: "MANAGED", kmsKeyArn, rotationEnabled, lastRotatedAt}`
+- Created now with `mode: MANAGED` for all tenants
+- Schema is forward-compatible with deferred Enterprise Mode
+
+## E.3 — Enterprise Mode (Customer-Controlled KMS) — DEFERRED
+
+- **Design documented, not implemented in v1:**
+  - Enterprise tenants supply their own KMS key ARN
+  - `mode: CUSTOMER_MANAGED` in `cg_encryption_metadata`
+  - CloudGuardian Lambda granted `kms:Decrypt` on customer's key via key policy
+- **Why deferred:** Requires customer IAM key policy coordination; adds support burden before RBAC (Module A) is fully stable
+
+## E.4 — TLS 1.3 Verification
+
+- Verify API Gateway enforces TLS 1.3 (check security policy: `TLS_1_2` minimum in console, upgrade if needed)
+
+**Verification:**
+- ✅ Raw DynamoDB item shows ciphertext for `externalId` and refresh token hashes
+- ✅ Decrypt-and-use round-trips correctly in STS assume-role flow
+
+---
+
+# MODULE F — Data Verification & Authenticity Engine ⛔ HARD GATE
+
+**Goal**: Every number shown anywhere carries proof of source. No silent fallbacks. Ever.
+
+## F.1 — Verification Envelope (All Collectors)
+
+Every collector output wrapped in:
+```json
+{
+  "value": "...",
+  "source": "AWS_CLOUDWATCH | AWS_CE | AWS_CONFIG | AWS_CLOUDTRAIL",
+  "verified": true,
+  "lastFetched": "ISO8601 timestamp",
+  "dataPoints": 288,
+  "error": null
+}
+```
+
+If collector fails: `{"value": null, "verified": false, "error": "Unable to fetch live AWS data — CloudWatch returned 403"}` — never a hardcoded fallback number.
+
+## F.2 — No-Silent-Fallback Rule
+
+- Hard rule: **zero hardcoded/demo metric values** in any Lambda that returns metrics
+- Pre-merge check: `grep -r "fake\|mock\|demo\|hardcoded\|placeholder"` in all collector Lambdas
+- Every existing collector (CloudWatch, CloudTrail, Cost Explorer, Config) is retrofitted with this envelope
+
+## F.3 — Minimum Datapoint Gate for AI
+
+- AI predictions require ≥100 datapoints (reuses/extends existing IsolationForest gate in `prediction-engine`)
+- Below threshold: return `{prediction: null, reason: "Insufficient data — need 100 datapoints, have 43"}`
+
+## F.4 — Frontend Source/Freshness Badges
+
+- Every metric card displays a small badge (additive to existing `RiskCard.js`, `UsageCard.js`, all dashboard cards):
+  - 🟢 **Live** — verified=true, age < 5 min
+  - 🟡 **Cached** — verified=true, age 5–60 min
+  - 🔴 **Failed** — verified=false (shows error message in tooltip)
+
+**Verification:**
+- ✅ Break a collector (wrong region) → UI shows explicit failure state, not a fabricated number
+- ✅ Grep for hardcoded values in every Lambda returning metrics — zero hits
+
+---
+
+# MODULE G — Whole-Account Discovery Engine
+
+**Goal**: Move from "EC2 = the whole product" to "AWS account = the whole product."
+
+## G.1 — Discovery Service
+
+**New Lambda:** `discovery-service`
+- Triggered by: Module C connection event + EventBridge schedule (hourly for active accounts)
+- Assumes tenant's role (Module C STS), iterates all enabled regions
+- Discovers resources across: EC2, Lambda, ECS/EKS, S3, EBS, EFS, RDS, DynamoDB, ElastiCache, VPC/subnets/SGs/NAT/LBs, IAM users/roles/keys, KMS keys
+- Normalizes every resource to: `{tenantId, awsAccountId, region, service, resourceType, resourceId, name, tags, lifecycleState, lifecycleStateReason, createdAt, lastSeen}`
+
+**New table:** `cg_resource_metadata` — PK: `resourceId`, GSI: `tenantId`
+
+## G.2 — Universal Status Engine (Per-Service Lifecycle States)
+
+Every resource carries a typed `lifecycleState`:
+
+| Service | Lifecycle States |
+|---------|-----------------|
+| EC2 | `RUNNING · STOPPED · IDLE (CPU<2%, 7d) · OVERLOADED` |
+| Lambda | `ACTIVE · UNUSED (no invocations 30d) · ERRORING (>5% error) · THROTTLED · COLD_START_HEAVY` |
+| S3 | `ACTIVE · PUBLIC_EXPOSED · EMPTY · GROWING · STALE` |
+| RDS | `AVAILABLE · STOPPED · STORAGE_FULL · MULTI_AZ_DEGRADED` |
+| IAM | `ACTIVE_KEY · UNUSED_KEY · ROOT_KEY_ACTIVE · NO_MFA` |
+
+## G.3 — Event-Driven Pipeline (Explicit Architecture)
+
+```
+EventBridge (5min/1hr/daily)
+  → discovery-service          [G: inventory]
+    → cg_resource_metadata
+      → EventBridge pipe → collector-service  [F: verify envelope]
+        → CloudWatch/CloudTrail/Config data
+          → prediction-engine  [H: score each resource]
+            → universal-advisor-service   [G.5: recommendations]
+              → alert-service  [J: create alerts from findings]
+                → notification-service  [J: route to channels]
+                  → /dashboard-summary  [I: compose + display]
+```
+
+## G.4 — Frontend Dashboard Addition
+
+Resource summary strip on Dashboard (additive, above existing 4-card grid):
+- Counts per service: "EC2: 3 · Lambda: 12 · S3: 5 · RDS: 1"
+- Lifecycle state callouts: "⚠️ 2 EC2 IDLE · 1 S3 PUBLIC_EXPOSED"
+
+**Verification:**
+- ✅ Discovery against test AWS account: resource count matches AWS console across ≥3 services
+- ✅ Discovery respects least-privilege — fails gracefully on out-of-scope calls (Module F error envelope)
+
+---
+
+# MODULE G.5 — Universal Advisor Engine *(New Module — was missing entirely)*
+
+**Goal**: Whole-account, multi-category recommendation engine covering all 5 AWS Well-Architected pillars. Extends existing single-tenant `advisor-engine`.
+
+## G.5.1 — Universal Advisor Service
+
+**New Lambda:** `universal-advisor-service` (extends `advisor-engine` — does not replace it)
+
+**5-pillar rule sets:**
+
+| Pillar | Example Rules |
+|--------|--------------|
+| Security | Exposed ports, missing MFA, public S3, unencrypted volumes, root key usage |
+| Cost | Idle EC2 right-sizing, unused Elastic IPs, old snapshots, oversized RDS |
+| Performance | Lambda throttling, high cold-start latency, EC2 CPU ceiling, DynamoDB hot partitions |
+| Reliability | Single-AZ RDS, no backup plan, Lambda without DLQ, S3 without versioning |
+| Operational Excellence | Lambda functions without monitoring, untagged resources, old AMIs |
+
+**Finding schema:**
+```json
+{
+  "findingId": "uuid",
+  "tenantId": "uuid",
+  "pillar": "SECURITY | COST | PERFORMANCE | RELIABILITY | OPERATIONAL_EXCELLENCE",
+  "resourceId": "...",
+  "resourceType": "EC2 | LAMBDA | S3 | ...",
+  "title": "EC2 Instance Idle for 14 Days",
+  "description": "...",
+  "impact": "HIGH | MEDIUM | LOW",
+  "effort": "EASY | MEDIUM | HARD",
+  "evidence": [...],
+  "confidence": 0.94,
+  "estimatedSavings": 12.40,
+  "remediationSteps": [...],
+  "awsDocsUrl": "https://docs.aws.amazon.com/...",
+  "occurrences": 1,
+  "firstSeen": "...",
+  "lastSeen": "..."
+}
+```
+
+**Dedup:** Same finding on same resource → update `occurrences` + `lastSeen`, never create duplicate
+
+**API:** `GET /advise?pillar=security|cost|performance|reliability|all` (backward-compatible: default returns all)
+
+**New table:** `cg_advisor_findings`
+
+## G.5.2 — Frontend
+
+Dashboard "AI Advisor" section gets pillar tabs: Security · Cost · Performance · Reliability
+
+Each finding card: expandable with evidence, confidence score, remediation steps, AWS docs link
+
+**Verification:**
+- ✅ Run against test AWS account: ≥1 real finding per pillar with traceable evidence
+- ✅ Existing `/advise` endpoint still returns valid response for old clients
+
+---
+
+# MODULE H — Universal Resource Health + AI Prediction V2
+
+**Goal**: Extend `prediction-engine` from EC2-only to all discovered resource types. Add Free Tier Intelligence Engine.
+
+## H.1 — Multi-Resource Prediction Engine
+
+**Extended `prediction-engine` Lambda:**
+- Iterates `cg_resource_metadata` per tenant instead of single hardcoded instance ID
+- Per-service health rules: EC2 (CPU/network/status checks), Lambda (errors/duration/throttles/cold starts), S3 (public exposure/growth/requests), IAM (dangerous permissions/unused keys)
+- Every prediction carries evidence envelope: `{inputSource, dataPoints, model, trainingWindow, confidence}`
+- `cg_predictions` gains `resourceId`, `service` attributes (additive, PK unchanged)
+
+**Dashboard:** "AI Score" card generalizes from single number to per-resource-type breakdown
+
+## H.2 — Free Tier Intelligence Engine (Dedicated Backend)
+
+**New Lambda:** `free-tier-monitor` (extends `billing-service` — does not replace it)
+
+**Tracked services + AWS Free Tier limits:**
+
+| Service | Free Tier Limit |
+|---------|----------------|
+| EC2 | 750 hrs/month (t2/t3.micro) |
+| Lambda | 1M requests + 400K GB-sec/month |
+| DynamoDB | 25 GB storage + 25 RCU/WCU |
+| S3 | 5 GB + 20K GET + 2K PUT/month |
+| CloudWatch | 10 metrics + 3 dashboards + 1M API requests/month |
+| API Gateway | 1M REST calls/month |
+| Data Transfer | 15 GB outbound/month |
+| SES | 62K emails/month (from Lambda) |
+
+**API:** `GET /free-tier` returns:
+```json
+[{
+  "service": "Lambda",
+  "used": 720000,
+  "limit": 1000000,
+  "percentUsed": 72,
+  "forecastedMonthEnd": 980000,
+  "daysRemaining": 14,
+  "status": "WARNING",
+  "source": "AWS_CE",
+  "verified": true,
+  "lastFetched": "..."
+}]
+```
+
+**Alert trigger:** >80% → WARNING alert · >95% → CRITICAL alert (cross-links to Module J)
+
+**New table:** `cg_free_tier_tracking` — PK: `tenantId`, SK: `service#date`
+
+## H.3 — Temporal Learning Engine
+
+- `prediction-engine` learns working-hour patterns from `cg_audit_logs` activity timestamps
+- Stored as `cg_predictions.workingHourProfile`: `{timezone, peakHours[], quietHours[], learnedDays}`
+- Feeds Module M.5 (automation won't fire during peak hours) and Module N (smarter Level 2 suggestions)
+
+**Verification:**
+- ✅ At least one non-EC2 resource (e.g., Lambda function) produces real, evidence-backed prediction
+- ✅ Original EC2-only prediction still works identically (regression)
+- ✅ Free tier tracking shows correct values against AWS Cost Explorer
+
+---
+
+# MODULE I — Dashboard Command Center Upgrade
+
+**Goal**: Grafana/Datadog-style "is my cloud healthy" summary. Pure presentation layer — no new data collection logic lives here.
+
+## I.1 — New Dashboard Cards (Additive)
+
+- AWS Account Health %
+- Resources Scanned Count
+- Cost Forecast (Cost Explorer)
+- Hourly Activity Timeline
+
+**Constraint:** Existing 4 cards (EC2 Usage, Instance Status, Risk, AI Score) render **unchanged**. Dark navy theme, 5s auto-refresh, card grid preserved exactly.
+
+## I.2 — Free Tier Guardian Card (Full Version)
+
+Multi-service card backed by Module H.2's `free-tier-monitor`:
+- One row per service with progress bar + forecast
+- Color: green <60% · amber 60-80% · red >80%
+- "Days until free tier resets" countdown
+
+## I.3 — Tenant-Facing Health Bar
+
+Persistent strip **above** the existing 4-card grid:
+```
+┌────────────────────────────────────────────────────────────────────┐
+│  🟢 Collectors: Healthy (4/4)  |  🟢 AWS: Connected  |            │
+│  🔄 Last Sync: 2 min ago  |  📦 Resources: 146  |  🤖 AI: 94%    │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+**Backend:** Part of `/dashboard-summary` response:
+```json
+{
+  "healthBar": {
+    "awsConnected": true,
+    "connectionStatus": "CONNECTED",
+    "lastSyncRelative": "2 min ago",
+    "collectorsHealthy": 4,
+    "collectorsTotal": 4,
+    "collectorStatus": "HEALTHY | DEGRADED | DOWN",
+    "resourcesDiscovered": 146,
+    "aiConfidence": 94
+  }
+}
+```
+
+- Refreshes on existing 5-second auto-refresh cycle
+- If no AWS account connected: shows "🔴 AWS: Not Connected — [Connect Now →]"
+
+## I.4 — Resource Summary Strip + Universal Status Callouts
+
+- Counts per service: "EC2: 3 · Lambda: 12 · S3: 5"
+- Lifecycle state callouts: "⚠️ 2 EC2 IDLE · 1 Lambda ERRORING"
+
+**Verification:**
+- ✅ Every new card traces back to a Module F verification envelope
+- ✅ Existing 4 cards render unchanged
+- ✅ Disconnect test AWS account → Health Bar shows 🔴 within one 5s refresh cycle
+
+---
+
+# MODULE J — Alert Intelligence Engine V2
+
+**Goal**: Alerts become verified incidents with root cause, evidence, dedup, lifecycle, and smart notifications.
+
+## J.1 — Root Cause Pipeline
+
+- Every alert requires: `rootCause`, `evidence[]`, `confidence`, `affectedResources[]`
+- Alerts that can't populate these fields are rejected, not stored
+- CloudTrail correlation: correlate CloudTrail events with the triggering metric before storing
+- `cg_alerts` gains (additive): `rootCause, evidence, confidence, affectedResources, status, occurrences, firstSeen, latestSeen`
+
+## J.2 — Alert Lifecycle State Machine
+
+`DETECTED → INVESTIGATING → ACKNOWLEDGED → RESOLVED → ARCHIVED`
+
+## J.3 — Active vs. Archive Split
+
+- `GET /alerts?scope=active` — today/yesterday/critical
+- GET /alerts?scope=archive — full history with full filter set: Resource ID, Date, AWS Service, Severity, Region, User, Keyword, and Status
+- **Frontend:** Alerts.js gets tab/toggle between "Active" and "Archive" views. Existing severity-badge design preserved.
+
+## J.4 — Deduplication
+
+- Repeated identical alerts: update `occurrences`, `firstSeen`, `latestSeen` — never create duplicate
+
+## J.5 — Notification Intelligence
+
+**New Lambda:** `notification-service`
+
+**New table:** `cg_notification_channels` — `{tenantId, channelId, type: SLACK|TEAMS|WEBHOOK|EMAIL, config: {webhookUrl|email}, severityFilter: [CRITICAL,HIGH,...], digestMode: IMMEDIATE|HOURLY_DIGEST|DAILY_DIGEST, enabled}`
+
+**Routing:** CRITICAL → immediate push to all enabled channels · LOW → daily digest batch
+
+**Payload formats:**
+- Slack/Teams: structured message block with severity color, resource link, root cause summary
+- Webhook: standard JSON (PagerDuty/OpsGenie compatible format)
+
+**API:** `POST /notification-channels` · `GET /notification-channels` · `DELETE /notification-channels/{id}`
+
+**Frontend:** "Notification Channels" sub-section in Settings.js — channel cards with type icon, severity filter chips, digest mode toggle, test button
+
+## J.6 — Smart Severity Engine
+
+- Severity is context-dependent, not just metric-based:
+  - Same finding (open port 22) → `LOW` in VPC with no internet route · `CRITICAL` in production VPC with EIP
+  - Modifiers: `hasProductionTag`, `hasInternetRoute`, `isRootAccount`, `hasCustomerData`
+- Every alert carries: `baseSeverity` + `contextualSeverity` + `modifierReasons[]`
+- UI shows `contextualSeverity`; tooltip reveals `baseSeverity` + modifiers
+
+## J.7 — Security Hub / GuardDuty / Inspector Integration
+
+- Before creating a security alert, check (if available in tenant account):
+  - `securityhub:GetFindings`, `guardduty:ListFindings`, `accessanalyzer:ListFindings`
+- If finding already exists in AWS native service: store `externalSourceId`, link rather than duplicate
+- `alert.externalSources[]`: `[{service: "GuardDuty", findingId: "..."}]`
+
+## J.8 — Attack Path / Dependency Graph
+
+- Every security alert carries `attackPath`: ordered array (not flat list):
+  - `[{resourceId, resourceType, role: "ENTRY_POINT|PIVOT|TARGET", connection: "IAM_ASSUME|NETWORK|S3_ACCESS"}]`
+- **New table:** `cg_attack_paths` — stores full graph; `alert.attackPathId` is the foreign key
+- **Frontend:** Alert card evidence panel renders mini-graph of path
+
+**Verification:**
+- ✅ Real event (stop test EC2) → alert with correct CloudTrail-sourced root cause, not "Unknown"
+- ✅ Existing 30s auto-refresh and severity badges unchanged for users with no new-format alerts
+- ✅ Notification channel test button delivers message to configured Slack/Teams webhook
+
+---
+
+# MODULE K — Sessions & Device Trust Engine V2
+
+**Goal**: Real session registry with risk scoring, proper history, and working revoke.
+
+## K.1 — IP Capture Fix
+
+- Read `requestContext.identity.sourceIp` / `X-Forwarded-For` from API Gateway
+- Store real IP in `cg_sessions.sourceIP` — never "unknown" again
+
+## K.2 — Device Fingerprinting + Risk Scoring
+
+- `deviceFingerprint`: hash(user-agent + IP)
+- `riskScore`: 0-100
+  - Low: known device + known location + business hours = 0-30
+  - Medium: new device OR unusual hour = 30-60
+  - High: new country + new device + impossible travel = 70-100
+- `cg_sessions` gains (additive): `deviceFingerprint, riskScore, location, browser, os`
+- Impossible travel: distance between consecutive logins / time delta → if impossible by commercial flight → CRITICAL alert (Module J cross-link)
+
+## K.3 — Revoke Bug Fix
+
+- `POST /revoke-session` now returns: `{success: bool, message: string, sessionId: string}`
+- Frontend: explicit loading → success → error states around revoke button. No more blank screen.
+
+## K.4 — Sessions Page Restructuring (History-Center with Filters)
+
+**Backend (`GET /sessions` extended):**
+- Default (no params): returns 3 scoped sets:
+  - `currentDevice`: session matching caller's own `sessionId`
+  - `recentActivity`: sessions from last 48h, up to 20 items
+  - `suspiciousSessions`: all sessions with `riskScore >= 70`
+- `GET /sessions?scope=history&from=&to=&ip=&device=&location=&status=&browser=&page=&limit=`: full paginated history with filters
+- `GET /sessions/export?from=&to=&format=csv|json`: presigned S3 URL for large exports
+
+**Frontend (`Sessions.js` restructured):**
+```
+┌─────────────────────────────────────────────┐
+│  📍 CURRENT DEVICE            [Risk Badge]   │
+│  Chrome · Windows · 203.x.x.x · Delhi        │
+│                          [Revoke]             │
+├─────────────────────────────────────────────┤
+│  🕐 RECENT ACTIVITY (Today · Yesterday)      │
+│  [up to 20 session cards]                    │
+├─────────────────────────────────────────────┤
+│  ⚠️ SUSPICIOUS SESSIONS (2)                  │
+│  [risk-badged session cards]                 │
+├─────────────────────────────────────────────┤
+│  [View Complete History →]                   │
+└─────────────────────────────────────────────┘
+```
+
+"View Complete History" expands inline filter panel:
+- Date range picker, filter chips (IP · Device · Location · Status · Browser · Risk Level), search bar, paginated table, Export button
+
+## K.5 — Admin Session Visibility
+
+- `GET /admin/sessions` (admin role only): aggregate view — total active, new today, high-risk, revoked today
+- No individual session tokens ever exposed in admin view — counts and trends only
+
+**Verification:**
+- ✅ Login from two different networks → correct IPs and distinct risk scores recorded
+- ✅ "Revoke" always shows success or explicit error message — never blank page (3 test runs)
+- ✅ "Current Device" correctly identifies caller's own session
+- ✅ Filter by IP returns only matching sessions across full history
+
+---
+
+# MODULE L — Security Posture & Audit Engine V2
+
+**Goal**: Evidence-based Security Operations Center. Immutable audit trail. Compliance framework.
+
+## L.1 — Security Posture Engine
+
+- Extends `security-service` to run against all discovered resources (Module G), not a single account assumption
+- IAM hygiene: root keys, MFA, unused keys, wildcard permissions
+- Network exposure: public security groups, internet-facing resources
+Storage: unencrypted volumes, public buckets
+- Resource Scanning Detail: Expands scan scope to include VPCs, Subnets, KMS, S3, and Secrets Manager for comprehensive coverage.
+- Security score = visible formula: `100 - sum(deductions)`:
+  - `-15`: Public SSH access
+  - `-12`: Root account active key
+  - `-10`: MFA disabled on admin accounts
+  - `-8`: S3 bucket public read
+  - `-5` each: Unused IAM access key >90 days
+  - etc.
+
+## L.2 — Compliance Engine
+
+**Frameworks supported:**
+- CIS AWS Foundations Benchmark v2.0
+- AWS Well-Architected Security Pillar
+- SOC 2 Type II (security + availability controls)
+- ISO 27001 (A-controls mappable to AWS config)
+
+**New Lambda:** `compliance-service`
+**New table:** `cg_compliance_controls` — `{tenantId, controlId, framework, description, status: PASS|FAIL|NOT_APPLICABLE|MANUAL_REVIEW, evidence[], resourcesAffected[]}`
+
+**API:** `GET /compliance?framework=CIS|WELL_ARCHITECTED|SOC2|ISO27001`
+
+**Frontend:** Security page "Compliance" tab — framework selector → scorecard with pass/fail rings + findings list
+
+## L.3 — AI Attack Path Analysis
+
+- Aggregates `cg_attack_paths` (from Module J.8) across the tenant's account
+- Produces top 10 attack paths ranked by blast radius × contextual severity
+- `GET /security/attack-paths`
+- **Frontend:** "Attack Surface" panel on Security page — path cards showing entry → pivot → target
+
+## L.4 — Remediation Intelligence
+
+Every finding carries:
+```json
+{
+  "remediation": {
+    "awsConsoleSteps": ["Go to IAM → Users → ...", "Click Security credentials"],
+    "awsCliCommand": "aws iam delete-access-key --user-name USER --access-key-id KEY_ID",
+    "terraformFix": "resource \"aws_iam_access_key\" \"...\" { status = \"Inactive\" }",
+    "estimatedFixTime": "5 minutes",
+    "awsDocsUrl": "https://docs.aws.amazon.com/IAM/...",
+    "risk": "If not fixed: data exfiltration via long-lived credential"
+  }
+}
+```
+
+Generated from a static remediation playbook keyed by `finding.type`.
+
+## L.5 — Security Timeline
+
+- `GET /security/timeline` — chronological incident narrative:
+  - `{timestamp, eventType, description, resourceId, riskDelta, linkedAlertId, linkedAuditEventId}`
+- **Frontend:** Security page "Timeline" tab — scrollable event stream with risk delta annotations
+
+## L.6 — Security Learning Connection (Cross-Module Link)
+
+- Recurring security finding (same type ≥3× in 30 days) → EventBridge event → `skill-analysis-service`
+- Security skill score docked in the Career module knowledge graph
+- Career module shows: "⚠️ Recurring security issue detected — see Security module for details"
+
+## L.7 — Immutable Audit Trail
+
+Every audit event requires full object: `{eventId, user, tenantId, eventType, resourceType, resourceId, sourceIP, device, region, timestamp, result, risk}` — append-only, no updates/deletes
+
+## L.8  Security Command Center (Frontend)
+
+- Implement a genuinely new `Security.js` page and route.
+- Layout follows the documented three-zone structure (TOP: score/compliance/threats; CENTER: attack paths/critical findings; BOTTOM: audit timeline/investigation center).
+
+## L.9 — Tenant-Scoped Queries
+
+- Enables querying the immutable audit trail and security findings strictly within the boundary of a `tenantId`.
+
+## L.10 — Active vs. Archive Audit Split (Frontend)
+- Restructure `AuditTrail.js` to match the `J.3` Alerts pattern.
+- **Active View (Main Page):** Display Today/Yesterday/Critical Events/Recent Changes only for immediate operational awareness.
+- **Archive Center:** Dedicated view for full history with advanced filtering (date, user, service, resource, severity, region, IP, event type).
+- A.10's Export functionality is integrated directly into the Archive Center.
+
+**Verification:**
+- ✅ Intentionally open port 22 → visible deduction in score + named finding
+- ✅ Security score breakdown sums correctly
+- ✅ No audit event stored without all required fields
+
+---
+
+# MODULE M — Governance / Settings Policy Engine V2
+
+**Goal**: Per-service, per-tenant policy engine with compound rules, approval workflow, emergency response, and on-demand scanning.
+
+## M.1 — Per-Service Policy Engine
+
+**New table:** `cg_governance_policies` � PK: `tenantId`, SK: `service`
+- **Note:** Settings write-then-verify downstream consumption check is explicitly descoped.
+- `cg_settings` remains unchanged (PK: `email`) — legacy per-account thresholds
+- New policies stored separately, never alter existing `cg_settings` key schema
+
+## M.2 — Per-Category Risk Thresholds (4 Independent Sliders)
+
+Each policy carries 4 independent thresholds:
+- `securityRiskThreshold`: alert if security score drops below
+- `costRiskThreshold`: dollar amount or % of budget
+- `performanceRiskThreshold`: alert if performance score drops below
+- `availabilityRiskThreshold`: alert if availability score drops below
+
+**Frontend:** Settings "Thresholds" sub-section — 4 labeled sliders per service (same visual style as existing sliders)
+
+## M.3 — Multi-Condition Automation Rules
+
+```json
+{
+  "conditions": [
+    {"metric": "CPU_PERCENT", "operator": "LESS_THAN", "value": 5},
+    {"metric": "NETWORK_IN_BYTES", "operator": "LESS_THAN", "value": 1000},
+    {"metric": "ACTIVE_CONNECTIONS", "operator": "EQUALS", "value": 0},
+    {"metric": "DURATION_HOURS", "operator": "GREATER_THAN", "value": 168}
+  ],
+  "conditionLogic": "ALL",
+  "action": "SUGGEST_STOP",
+  "automationLevel": 2
+}
+```
+
+**Frontend:** "Automation Rules" builder in Settings — add/remove condition rows
+
+## M.4 — Policy Change History + Rollback
+
+**New table:** `cg_policy_history` — `{tenantId, timestamp, service, previousValue, newValue, changedBy, reason}`
+
+`POST /settings/rollback?service=ec2&to=timestamp` — restores exact previous policy value
+
+## M.5 — Working-Hours Policy
+
+- `cg_governance_policies` gains `workingHoursPolicy`: `{timezone, peakStart, peakEnd, weekdaysOnly}`
+- `automation-service` reads this before any Level 2/3 action — no auto-execute during peak hours
+- Module H.3's temporal learning engine suggests values based on observed usage patterns
+
+## M.6 — Notification Preferences
+
+- Notification preferences stored as policy with `service: "_notifications"`
+- Links to Module J.5's `cg_notification_channels`
+
+## M.7 — Deep Integrity Scan (On-Demand Trigger)
+
+**Backend:**
+- `POST /security/scan` — triggers async deep scan job
+- Returns immediately: `{jobId, estimatedCompletionSeconds: 120, statusUrl: "/security/scan/{jobId}"}`
+- `GET /security/scan/{jobId}` — poll status: `{status: QUEUED|RUNNING|COMPLETE|FAILED, progress: 0-100, findingsCount}`
+- Cooldown: 1 scan per tenant per hour (returns `429` with `retryAfter` if too soon)
+- Logged to `cg_audit_logs`: `eventType: DEEP_INTEGRITY_SCAN`
+
+**Frontend** (Settings.js "Security" sub-section):
+```
+🔍 Deep Integrity Scan
+Last scan: 2 hours ago · 3 findings
+[Run Full Scan Now]  [View Results →]
+Progress: ████████░░ 80% — Scanning IAM...
+```
+
+Button disabled during scan and during cooldown ("Next scan available in 47 min")
+
+## M.8 — Universal Change Approval Workflow Engine
+
+**New Lambda:** `approval-service`
+**New table:** `cg_approval_requests`
+
+```json
+{
+  "requestId": "uuid",
+  "tenantId": "uuid",
+  "requestedBy": "userId",
+  "requestedByRole": "ENGINEER",
+  "action": "DELETE_RESOURCE | CHANGE_POLICY | OWNERSHIP_TRANSFER | EMERGENCY_ACTION | AUTOMATION_EXECUTE",
+  "actionPayload": { "resourceId": "...", "details": "..." },
+  "approversRequired": ["ADMIN", "OWNER"],
+  "approvals": [{ "approvedBy": "userId", "approvedAt": "ts", "comment": "..." }],
+  "status": "PENDING | APPROVED | REJECTED | EXPIRED | EXECUTED",
+  "expiresAt": "48h from creation"
+}
+```
+
+**API:** `POST /approvals` · `GET /approvals?status=PENDING|ALL` · `POST /approvals/{id}/approve` · `POST /approvals/{id}/reject`
+
+**All ad-hoc confirmations now route through this engine:**
+- A.4 ownership transfer → `action: OWNERSHIP_TRANSFER`
+- M emergency actions → `action: EMERGENCY_ACTION`
+- N Level 2 automation → `action: AUTOMATION_EXECUTE`
+- Any resource deletion → `action: DELETE_RESOURCE`
+
+**Frontend:** "Approval Queue" widget in Settings.js:
+```
+📋 APPROVAL QUEUE  (2 pending)
+🟡 PENDING  Stop EC2 i-0663beb3...
+   Requested by: engineer@acme.com · 2h ago
+   [Approve ✓]  [Reject ✗]
+```
+
+OWNER/ADMIN see approve/reject · ENGINEER/VIEWER see their own submissions with status
+
+## M.9 — Emergency Response Center
+
+**New Lambda:** `emergency-service`
+
+Emergency actions (all routed through M.8 Approval Workflow):
+- Disable exposed IAM key → `iam:UpdateAccessKey` (Inactive)
+- Block dangerous security group rule → `ec2:RevokeSecurityGroupIngress`
+- Quarantine resource → attach deny-all SG
+- Rotate KMS key → trigger key rotation
+
+Each action generates a Recovery Plan: `{actionTaken, rollbackSteps[], estimatedImpact, alertCreated: true}`
+
+**Frontend:** "Emergency Response Center" panel in Settings.js — shows current CRITICAL alerts from `alert-service` + emergency action buttons with impact warning before confirming. Recovery plan displayed after action.
+
+**Existing `POST /stop` endpoint unchanged.** `emergency-service` is additive.
+
+**Verification:**
+- ✅ Policy change for one tenant does NOT affect another tenant's automation behavior
+- ✅ Rollback restores exact previous policy value
+- ✅ Compound rule: all conditions must pass before triggering
+- ✅ Approval queue: VIEWER cannot execute significant action directly
+- ✅ Deep scan cooldown enforced (second call within 1 hour returns 429)
+
+---
+
+# MODULE N — Autonomous Optimization Engine
+
+**Goal**: Safe, multi-level automation across all resource types. Hardcoded production safety floor.
+
+## N.1 — Three Automation Levels
+
+| Level | Behavior |
+|-------|---------|
+| 1 | Observe only — log what would be done |
+| 2 | Suggest — creates an approval request (Module M.8), requires ADMIN/OWNER approval |
+| 3 | Auto-execute — only for pre-approved resource classes, never production/database |
+
+## N.2 — Production Safety Floor (Hard-Coded — Not Configurable)
+
+```python
+# safety_floor.py — isolated module, readable at a glance
+NEVER_AUTO_EXECUTE = [
+    lambda resource: resource.get('tags', {}).get('env') == 'production',
+    lambda resource: resource['resourceType'] in ['RDS_CLUSTER', 'RDS_INSTANCE', 'DYNAMODB_TABLE', 'S3_BUCKET'],
+    lambda resource: resource.get('hasCustomerData') == True,
+]
+
+def is_safe_for_level3(resource):
+    return not any(check(resource) for check in NEVER_AUTO_EXECUTE)
+```
+
+## N.3 — Compound Condition Rule Engine
+
+- `automation-service` evaluates compound conditions from Module M.3
+- All conditions in `conditionLogic: "ALL"` must pass before triggering
+- Live metrics fetched per resource before evaluation (not cached values)
+
+## N.4 — Extended Action Targets
+
+Beyond EC2 stop (existing):
+- RDS stop/start
+- EBS snapshot + delete-flag
+- Unused Elastic IP flag
+- Lambda reserved concurrency reduce
+
+**Frontend:** Existing Panic Stop / Auto Stop UI gains level selector + approval queue link for Level 2 suggestions
+
+**Verification:**
+- ✅ Level 3 blocked for any resource with `env=production` tag — even if globally enabled
+- ✅ Level 3 blocked for all database resource types — no exceptions
+- ✅ Level 2 suggestion creates approval request that ADMIN must approve before execution
+
+---
+
+# MODULE O — Admin / SaaS Control Plane
+
+**Goal**: Operational command center for the SaaS itself. Platform health, tenant management, reliability metrics.
+
+## O.1 — Platform Health (Extended)
+
+`GET /admin` gains: API Gateway error rates, Lambda error/latency per service, DynamoDB throttling — all from CloudWatch, all Module F envelope verified.
+
+## O.2 — Tenant Overview
+
+- Tenant Isolation status card (displays PASSED/FAILED status from the CI test suite)
+- Tenant count, AWS-connected %, security issues count
+- Admins never see decrypted customer AWS credentials/externalIds — connection status only
+
+## O.3 — AI System Monitoring
+
+`GET /admin/ai-health`:
+- Per-model: `{modelName, predictionCount, avgConfidence, falsePositiveRate, lastTrainedAt, trainingDataPoints}`
+- Confidence trend sparkline (7-day, from `cg_predictions` aggregation)
+- Platform alert if: confidence < 60% or false positive rate > 20%
+
+## O.4 — Incident Command Center
+
+`GET /admin/incidents`:
+- Active CRITICAL alerts across all tenants (without exposing tenants to each other)
+- `{tenantCount, affectedTenants: "Tenant #X (masked)", totalCritical, totalHigh, commonCauses[]}`
+- OWNER/ADMIN see tenant names; SUPPORT/VIEW_ONLY see masked counts only
+
+## O.5 — Global Alert Intelligence
+
+`GET /admin/alert-trends`:
+- Top 5 most common alert types (last 30d)
+- Average resolution time (DETECTED → RESOLVED)
+- False positive rate trend
+- Geographic distribution of alert sources (region-level)
+
+## O.6 — Deployment Intelligence
+
+`GET /admin/deployments`:
+- Current deployed version (git SHA + tag)
+- Last deployment timestamp + status (SUCCESS/FAILED)
+- Rollback availability (previous version SHA)
+- Lambda version ARNs currently active
+
+## O.7 — SRE / Reliability Metrics
+
+`GET /admin/reliability`:
+- Platform uptime % (30d rolling) — from CloudWatch + API Gateway access logs
+- MTTR (mean time to recovery)
+- Error budget: `1 - uptime` against SLA target (default 99.9%)
+- SLA status: `ON_TARGET | AT_RISK | BREACHED`
+- p50/p95/p99 API latency per endpoint (last 24h)
+
+## O.8 — Reporting Engine
+
+`POST /admin/reports/generate`:
+- **Daily Health Report**: API health, Lambda errors, new tenants, critical alerts
+- **Weekly Security Summary**: compliance scores trend, top findings, resolved vs. new
+- **Monthly Cost Report**: per-tenant cost, free-tier guardian summary, optimization savings, and a per-Lambda/per-DynamoDB/per-API cost breakdown
+- Reports rendered as PDF (Lambda + HTML template) → stored in S3 → presigned URL returned
+
+## O.9 — User Intelligence
+
+`GET /admin/user-analytics`:
+- Active users (DAU/MAU) from `cg_audit_logs` login events
+- New signups (7d/30d)
+- High-risk user count (sessions flagged by Module K risk scoring)
+- Feature adoption: % of tenants with AWS connected, MFA enabled, notification channels set up
+
+## O.10 — SaaS Admin Action Audit Trail
+
+**New table:** `cg_saas_admin_logs` (separate from tenant `cg_audit_logs`)
+
+```json
+{
+  "eventId": "uuid",
+  "adminUserId": "uuid",
+  "adminRole": "ADMIN",
+  "eventType": "VIEWED_TENANT | CHANGED_PLATFORM_CONFIG | DISABLED_USER | ROTATED_KEY | ACCESSED_TENANT_DATA | GENERATED_REPORT",
+  "targetTenantId": "uuid (masked for SUPPORT role)",
+  "action": "human-readable description",
+  "sourceIP": "203.x.x.x",
+  "result": "SUCCESS | DENIED | ERROR",
+  "timestamp": "ISO8601"
+}
+```
+
+Every `admin-service` handler wrapped with `log_admin_action()` — logs before and after every action.
+
+`GET /admin/admin-audit` — SaaS OWNER only · Retention: 90 days (DynamoDB TTL)
+
+## O.11 — Cross-Tenant Security Operations Center (Admin)
+- `GET /admin/security-overview` — returns an aggregate, cross-tenant security view (tenant-masked following the existing O.4 pattern).
+- **Metrics:** Total findings by severity across the platform, average SaaS-wide security score, common platform risks, and trending attacks.
+
+## O.12 — Assume Role (Impersonation) Engine
+- **Consent-Based Access**: To eliminate any privacy fears, impersonation is strictly locked by default. A tenant must explicitly click a "Grant Support Access (24h)" toggle in their settings before the Platform Owner can log in. This acts like WhatsApp's E2EE—you cannot see their data without their cryptographic consent.
+- **Zero-Knowledge Data Masking**: Even when support access is granted, the backend detects the "Impersonation Token" and automatically masks all highly sensitive data. AWS Account IDs, IAM Role ARNs, and billing details are redacted (`AWS Account: ****-****-1234`), ensuring absolute privacy while still allowing you to debug UI/platform issues.
+- **Support Troubleshooting**: When consent is active, you click "Log in as this Tenant" to see their exact UI layout and debug errors, without ever requesting their password or exposing their raw AWS architecture.
+
+## O.13 — Global Broadcast System
+- **Push Notifications**: A text input in the Super Admin dashboard to author global messages.
+- **Platform-Wide Banners**: Hitting "Send" will instantly push a broadcast banner to the top of every single tenant's dashboard (perfect for maintenance announcements or feature releases).
+
+## O.14 — Tenant Suspension (Kill Switch)
+- **Instant Lockdown**: A "Suspend Account" toggle on the tenant management table.
+- **API Blockade**: Activating the kill switch instantly changes the tenant's status to `SUSPENDED`, dropping all active sessions and blocking all API requests from their users with a `403 Account Suspended` error.
+
+**Frontend:** Admin.js panels added (all additive — existing stat-card + chart layout preserved):
+- Tenant List · Platform Health · AI Health · Security Operations Center · Incident Command · Global Alerts · Deployments · SRE Metrics · Reporting · User Analytics · Admin Audit · Impersonation Controls · Broadcast UI
+
+**SaaS-Admin RBAC (O-level roles, distinct from in-tenant roles in Module A):**
+
+| Role | Access |
+|------|--------|
+| OWNER | Full access, see tenant names, generate reports, admin audit |
+| ADMIN | Platform health, alert trends, deployment status |
+| SECURITY_ANALYST | Security findings, compliance, alert intelligence |
+| SUPPORT | Masked tenant view, user analytics only |
+| VIEW_ONLY | Read-only dashboards, no write operations |
+
+**Verification:**
+- ✅ VIEW_ONLY admin cannot call any write endpoint
+- ✅ Platform health numbers traceable to real CloudWatch metrics
+- ✅ Every admin-service API call produces a `cg_saas_admin_logs` entry
+- ✅ SUPPORT role sees masked `tenant_***` values, not full UUIDs
+
+---
+
+# MODULE P — Skills & Career Intelligence Engine (Full Rewrite)
+
+**Goal**: Unified Engineer Knowledge Graph combining AWS usage + GitHub + resume + LinkedIn + certifications. Full Career Intelligence Platform.
+
+## P.1 — Resume/CV Ingestion & Parsing
+
+- `POST /profile/resume` — PDF/DOCX upload to S3
+- **New Lambda:** `resume-parser-service` — AWS Textract extracts and parses:
+  - Work experience, skills mentioned (mapped to canonical taxonomy), certifications (flagged "self-reported"), education
+- `cg_career_profiles.resumeData` stores structured output
+- `GET /profile/resume` — returns parsed data + confidence per field
+
+## P.2 — GitHub Repository Analysis
+
+- `POST /profile/github` — GitHub username or OAuth token
+- **New Lambda:** `github-analyzer-service` — calls GitHub REST API:
+  - Languages (LOC per language, 12-month trend)
+  - Commit frequency + streak + consistency score
+  - Architecture quality: IaC presence (Terraform/CDK), CI/CD (`.github/workflows`), tests, README completeness
+  - AWS service mentions (boto3, aws-sdk, CDK constructs)
+  - DevOps maturity: Dockerfiles, env var management, secrets-in-code detection (flag)
+  - Collaboration: PRs merged, issues closed, code review participation
+- Every metric: `{source: "GITHUB_API", verified: true, fetchedAt: timestamp}`
+- Stored in `cg_career_profiles.githubProfile`
+
+## P.3 — LinkedIn Integration
+
+- `POST /profile/linkedin` — user pastes LinkedIn About + experience text (manual paste in v1)
+- **New Lambda:** `linkedin-analyzer-service` — NLP extraction: roles, skills, endorsements
+- OAuth-based live sync: deferred to post-launch
+
+## P.4 — Unified Engineer Knowledge Graph
+
+- **New Lambda:** `knowledge-graph-service` — aggregates ALL sources:
+  - AWS audit log skill scores + Resume parsed skills + GitHub demonstrated skills + LinkedIn claimed skills + Certifications
+- Per-skill node: `{skill, level: 1-10, sources: [], verified: bool, confidence: VERIFIED|HIGH|MEDIUM|LOW, evidence: []}`
+- Skills on resume but absent from GitHub/AWS → flagged `CLAIMED_UNVERIFIED`
+- `GET /profile/knowledge-graph` — full graph as JSON
+
+## P.5 — Career Matching Engine V2 (Explicitly Confirmed — Not Lost)
+
+The existing `career-intelligence-engine` Lambda is **extended, not replaced**.
+
+`GET /career` — backward-compatible, extended response:
+```json
+{
+  "targetRole": "Senior DevOps Engineer",
+  "matchPercent": 72,
+  "strongSkills": ["EC2", "Lambda", "Python", "Docker"],
+  "weakSkills": ["Kubernetes", "Terraform"],
+  "missingSkills": ["CI/CD pipelines", "Service mesh"],
+  "salaryRange": {"min": 95000, "max": 140000, "currency": "USD", "region": "US"},
+  "prepTimeEstimate": {"weeks": 11, "hoursPerWeek": 3.2, "confidenceLevel": "MEDIUM"},
+  "applyLinks": [
+    {"board": "LinkedIn", "url": "https://linkedin.com/jobs/..."},
+    {"board": "Wellfound", "url": "https://wellfound.com/role/..."}
+  ],
+  "knowledgeGraphBacked": true,
+  "evidence": {"sourcesUsed": ["AWS_AUDIT", "GITHUB", "RESUME"], "confidence": "HIGH"}
+}
+```
+
+## P.6 — Market Intelligence Engine
+
+- **New Lambda:** `market-intelligence-service`
+- Reads `cg_market_data` (manually-maintained dataset, updated monthly via EventBridge trigger):
+  - Salary ranges per role + location
+  - Demand trends ("Lambda/Python demand up 23% YoY")
+  - Certification ROI (estimated salary delta per cert)
+  - Skill gap to target role
+- `GET /market/intelligence?targetRole=senior-devops&location=US`
+
+## P.7 — Expert Mentor Mode
+
+- `POST /profile/mentor-session` — user selects persona:
+  - **Cloud Architect** — Well-Architected, system design, scalability
+  - **Security Engineer** — IAM, encryption, compliance, threat modeling
+  - **DevOps Engineer** — CI/CD, IaC, container orchestration, SRE
+  - **Recruiter** — resume strength, interview readiness, salary negotiation
+- Response: personalized advice based on knowledge graph + selected persona
+- Sessions stored in `cg_career_profiles.mentorSessions[]`
+
+## P.8 — Interview Preparation Engine
+
+- `POST /profile/interview-prep?targetRole=...` generates:
+  - Behavioral questions (STAR format) based on resume projects
+  - Technical questions matched to skill gaps
+  - System design scenarios from actual GitHub architecture
+  - Likely topics based on target company/role
+- `GET /profile/interview-sessions` — history with scores
+
+## P.9 — Growth Verification Loop
+
+```
+Weakness detected (low skill / CLAIMED_UNVERIFIED)
+  → Recommendation generated (lab / project / cert)
+  → User completes action
+  → POST /profile/verify-growth?skill=... (triggers re-verification)
+  → Knowledge graph updated
+  → Achievement unlocked (if threshold crossed)
+  → Career score updated
+  → Mentor session auto-notes improvement
+```
+
+## P.10 — Dynamic Learning Roadmap Engine (Scheduled Engine)
+
+**Lambda:** `roadmap-engine` (extends `course-recommendation-engine`)
+
+**EventBridge:** Daily trigger → runs for each tenant with active career profile
+
+**Output (3-cadence):**
+```json
+{
+  "daily": {"task": "Complete AWS VPC lab (45 min)", "skill": "Networking", "resource": {...}},
+  "weekly": {"focus": "Infrastructure as Code", "goal": "Create Terraform VPC module", "estimatedHours": 6},
+  "monthly": {"theme": "Cloud Security Depth", "targetCertification": "AWS Security Specialty", "estimatedHoursTotal": 40},
+  "generatedAt": "...",
+  "basedOnVelocity": "3.2 hrs/week (your 30-day average)"
+}
+```
+
+`GET /profile/roadmap` — returns current rolling roadmap (backward-compatible)
+
+## P.11 — Learning Progress Tracker
+
+`GET /profile/learning-progress`:
+- Active goals (user-set or mentor-recommended)
+- Progress per goal: `{goal, targetDate, currentProgress%, completionEvidence[]}`
+- Weekly learning velocity (estimated from GitHub commits + AWS activity)
+- Learning streak counter
+
+## P.12 — Achievement Engine
+
+- Achievements earned through verified activity (not claimed)
+- `{achievementId, title, unlockedAt, evidence[], rarity: COMMON|RARE|EPIC}`
+
+## Frontend — Career Command Center (10-Tab Profile Page)
+
+| Tab | Content |
+|-----|---------|
+| **Overview** | Knowledge graph radar + career score + growth streak |
+| **Resume** | Upload + parsed fields + VERIFIED/CLAIMED badges |
+| **GitHub** | Repo analysis + language chart + DevOps maturity score |
+| **Knowledge Graph** | Multi-source skill graph with confidence levels |
+| **Career Match** | Role match %, salary range, prep time, apply links |
+| **Mentor** | Persona selector + session + history |
+| **Market** | Salary ranges + demand trends + cert ROI |
+| **Interview Prep** | Role selector → question bank |
+| **Growth Loop** | Weakness list → recommended actions → verify button |
+| **Roadmap** | Daily task + weekly focus + monthly theme + learning goals |
+
+## P.13 � Certifications Endpoint
+
+- `POST /profile/certifications` � add/update certification records for the user.
+
+**Verification:**
+- ✅ Resume upload → Textract extracts skills from 2-page PDF
+- ✅ GitHub analysis → metrics match actual public repo data
+- ✅ Knowledge graph → same skill from resume + GitHub = one unified node (multi-source merge)
+- ✅ Career match % differs from old single-source value when GitHub data present (proves new graph)
+- ✅ Tenant isolation: tenant A cannot access tenant B's resume, GitHub, or knowledge graph
+- ✅ Growth loop: skill gap → verify → score updates after re-verification
+
+---
+
+# MODULE Q — Production Excellence, CI/CD & Deployment Framework
+
+**Goal**: Final gate — nothing above is "done" until it passes this.
+
+## Q.1 — GitHub Actions CI/CD Pipeline
+
+```yaml
+# For every Lambda + frontend:
+lint → test → security-scan → build → deploy → health-check
+```
+
+- Frontend: ESLint + Jest + bundle size check
+- Lambda: pylint + pytest + safety (dependency vulnerability scan)
+- Deploy: zip → `aws lambda update-function-code` → alias promotion
+- Health check: call each endpoint post-deploy and assert expected response
+
+## Q.2 — Full Regression Suite
+
+Re-verify every existing endpoint after every module deploy:
+
+| Endpoint | Method | Lambda | Regression Test |
+|----------|--------|--------|----------------|
+| `/login` | POST | auth-service | Valid creds → JWT returned |
+| `/signup` | POST | auth-service | New user created |
+| `/forgot-password` | POST | auth-service | OTP email sent |
+| `/status` | GET | usage-service | EC2 metrics returned, not "unknown" |
+| `/alerts` | GET | alert-service | Alert list returned |
+| `/alerts` | POST | alert-service | Alert created |
+| `/settings` | GET | settings-service | Settings returned |
+| `/settings` | POST | settings-service | Settings saved |
+| `/stop` | POST | control-service | EC2 stop triggered |
+| `/admin` | GET | admin-service | Stats returned |
+| `/predict` | GET | prediction-engine | Risk score returned |
+| `/sessions` | GET | auth-service | Sessions returned |
+| `/revoke-session` | POST | auth-service | Session revoked, not blank screen |
+| `/skills` | GET | skill-analysis-service | Skills returned |
+| `/career` | GET | career-intelligence-engine | Career data returned |
+| `/roadmap` | GET | course-recommendation-engine | Roadmap returned |
+| `/audit` | GET | audit-service | Audit logs returned |
+| `/billing` | GET | billing-service | Billing data returned |
+
+## Q.3 — Terraform Infrastructure as Code
+
+- Definitions for all DynamoDB tables (PAY_PER_REQUEST), SNS topics, EventBridge rules
+- `terraform plan` reviewed before any `terraform apply` against live resources
+- No apply against hand-built live resources without explicit reconciliation step
+
+## Q.4 — Performance Testing
+
+- Lambda cold start: p50/p95 per function; flag any >2s
+- Lambda memory: confirm right-sized (not all 128MB default)
+- DynamoDB: load test at 10×/50×/100× normal rate; confirm no throttling at PAY_PER_REQUEST
+- Frontend bundle: main < 500KB, lazy chunks < 200KB (`npm run build -- --analyze`)
+- API latency: p95 < 500ms for all endpoints under normal load
+
+## Q.5 — Security Penetration Review Gate
+
+All must PASS before any module is marked done:
+- [ ] JWT signing key never in code or logged env vars
+- [ ] All inputs validated (no unvalidated scan expressions)
+- [ ] Rate limiting active at API Gateway (Module A.7 usage plans)
+- [ ] Secrets in Parameter Store / Secrets Manager — no hardcoded strings
+- [ ] CORS `Access-Control-Allow-Origin` not `*` in production
+- [ ] KMS key policies: no `kms:*` wildcard for Lambda roles
+- [ ] S3 buckets (resume, report storage) confirmed not public
+- [ ] CloudTrail enabled + logging to S3 with MFA delete
+
+## Q.6 — Deployment Path A: S3 + CloudFront
+
+- React build → S3 bucket (OAC private) → CloudFront distribution
+- ACM certificate (us-east-1 for CloudFront)
+- Custom domain: Route 53 → CloudFront A alias
+- HTTP → HTTPS redirect enforced
+- Cache invalidation on every deploy: `aws cloudfront create-invalidation --paths "/*"`
+
+## Q.7 — Deployment Path B: EC2 + Nginx + SSL (Alternative)
+
+Use when hosting React on the same EC2 instance (simpler, zero extra cost):
+
+```nginx
+server {
+    listen 443 ssl;
+    root /var/www/cloudguardian/build;
+    index index.html;
+
+    # React Router support
+    location / { try_files $uri $uri/ /index.html; }
+
+    # Security headers
+    add_header X-Frame-Options "SAMEORIGIN";
+    add_header Strict-Transport-Security "max-age=31536000";
+    add_header Content-Security-Policy "default-src 'self'; connect-src 'self' https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com;";
+    
+    # Cache static assets
+    location ~* \.(js|css|png|svg|ico|woff2)$ { expires 1y; add_header Cache-Control "public, immutable"; }
+}
+```
+
+SSL: Let's Encrypt via certbot. Firewall: ufw allow 80/443/22 only.
+
+**EC2+Nginx validation checklist:**
+- [ ] `nginx -t` → "syntax is ok"
+- [ ] HTTP → HTTPS redirect working
+- [ ] React Router: direct URL to `/dashboard` returns app, not 404
+- [ ] Security headers present in response
+- [ ] SSL cert valid + TLS 1.3
+- [ ] certbot `--dry-run` succeeds (auto-renewal confirmed)
+- [ ] CloudWatch agent reporting EC2 metrics
+
+## Q.8 — Disaster Recovery Verification
+
+- DynamoDB PITR: enabled on all tables (35-day window)
+- Lambda versioning: all functions use `publish: true` + aliases (`$LATEST` vs. `production`)
+- Terraform reproducibility: destroy + apply on test environment confirms full rebuild
+- Recovery test: simulate table deletion → PITR restore → data integrity confirmed
+
+## Q.9 — Cross-Browser Testing
+
+Chrome · Edge · Firefox at 1080p · 1440p · mobile viewport — no visual changes, verification only
+
+## Q.10 — Final Blueprint Compliance Audit
+
+Auto-generated report:
+```
+Module  | Tasks  | Complete | Security | Perf    | Status
+A Tenant|        |   ✅     |   ✅     | <200ms  | DONE
+...
+OVERALL: READY FOR PRODUCTION | Blueprint: 100%
+```
+
+## Q.11 — Tenant Isolation Regression Suite (Permanent CI Gate)
+
+- Runs on every deploy
+- Creates 2 test tenants, seeds data, asserts 0 cross-tenant reads across all tables
+- Must PASS to promote to production
+
+---
+
+## 8-Point Module Completion Checklist
+
+**Applied before any module is marked DONE:**
+
+| # | Check | How Verified |
+|---|-------|-------------|
+| 1 | Repository inspected before any change | Current file read; dependency graph produced |
+| 2 | AWS-side behavior verified | Real account test (not mocked) |
+| 3 | API Gateway response verified | End-to-end Postman test passes |
+| 4 | DynamoDB record inspected | Direct console/CLI item read |
+| 5 | Frontend matches backend | UI output compared to API response |
+| 6 | Zero mock/placeholder values | Grep confirms no fake data in the change |
+| 7 | Tenant isolation re-tested | Two-tenant isolation test passes |
+| 8 | Full regression pass | All pre-existing endpoints and pages unchanged |
+
+---
+
+## 4 Open Questions (Answer Before Execution Begins)
+
+> [!IMPORTANT]
+> **Q1 — Phase 4 Status**: Are Phase 4C (Behavioral Temporal Engine), 4D (Billing), 4E (Advisor V2), and 4F (Recharts Dashboard) currently in-progress or at stable commits? This determines whether Module A can start immediately or whether Phase 4 must be completed first.
+
+> [!IMPORTANT]
+> **Q2 — Frontend Deployment Path**: EC2+Nginx (Q.7) or S3+CloudFront (Q.6)? EC2+Nginx reuses your existing instance at zero extra cost. S3+CloudFront scales to a CDN-first architecture. Which do you prefer?
+
+> [!IMPORTANT]
+> **Q3 — Module P LinkedIn OAuth**: LinkedIn OAuth for live profile sync is deferred to post-launch (v1 = manual text paste). Confirmed acceptable?
+
+> [!IMPORTANT]
+> **Q4 — Module E Enterprise KMS**: Customer-controlled KMS (Enterprise Mode) is deferred. `cg_encryption_metadata` created now with `mode: MANAGED`. Confirmed acceptable?
+
+---
+
+## Ping Protocol
+
+After every sub-task completion I will ping you with:
+
+```
+✅ MODULE X — Task X.N complete
+📋 What was done: [one sentence]
+🔍 Verified: [how it was verified]
+⏭️ Next: Task X.N+1 — [description]
+📊 Progress: X/Y tasks complete in Module X
+```
