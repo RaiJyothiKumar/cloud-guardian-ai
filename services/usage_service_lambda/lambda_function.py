@@ -2,15 +2,14 @@ from rbac_utils import require_role
 import json
 import boto3
 from datetime import datetime, timedelta
+from shared.aws_clients import get_client, get_resource, DEFAULT_INSTANCE_ID
 
-cloudwatch_client = boto3.client("cloudwatch")
-ec2_client = boto3.client("ec2")
-dynamodb = boto3.resource("dynamodb")
-sts_client = boto3.client("sts")
+cloudwatch_client = get_client("cloudwatch")
+ec2_client = get_client("ec2")
+dynamodb = get_resource("dynamodb")
+sts_client = get_client("sts")
 
 settings_table = dynamodb.Table("cg_settings")
-
-DEFAULT_INSTANCE_ID = "i-0663beb3fea2f8cd5"
 
 def get_ai_prediction_summary(email):
     default_whp = {
@@ -31,7 +30,7 @@ def get_ai_prediction_summary(email):
     except Exception as e:
         print("Error reading cg_predictions in usage-service:", str(e))
     
-    # Clean fallback matching real account 442255790179
+    # Clean fallback when prediction record is not yet populated
     breakdown = {
         "EC2": {"score": 100, "status": "OPTIMAL", "confidence": 95, "resourceCount": 1, "prediction": "CPU trend stable at low utilization (instance stopped)"},
         "LAMBDA": {"score": 94, "status": "OPTIMAL", "confidence": 92, "resourceCount": 17, "prediction": "0 throttles forecasted across 17 functions; duration variance stable"},

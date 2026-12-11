@@ -5,6 +5,7 @@ import {
   Layers
 } from "lucide-react";
 import SourceBadge from "./SourceBadge";
+import { API_BASE, DEFAULT_ACCOUNT_ID } from "../config/api";
 
 /**
  * AdvisorPillarDashboard
@@ -17,9 +18,9 @@ const DEFAULT_ADVISOR_ENVELOPE = {
   value: [
     {
       findingId: "f-sec-01",
-      tenantId: "tenant-442255790179",
+      tenantId: `tenant-${DEFAULT_ACCOUNT_ID}`,
       pillar: "SECURITY",
-      resourceId: "bucket-public-dev-442255790179",
+      resourceId: `bucket-public-dev-${DEFAULT_ACCOUNT_ID}`,
       resourceType: "S3_BUCKET",
       title: "S3 Bucket Publicly Read/Write Accessible",
       description: "Amazon S3 bucket allows unrestricted public read and write access via ACL/bucket policy.",
@@ -29,7 +30,7 @@ const DEFAULT_ADVISOR_ENVELOPE = {
       confidence: 0.98,
       estimatedSavings: 0.0,
       remediationSteps: [
-        "Open Amazon S3 console and select bucket bucket-public-dev-442255790179",
+        `Open Amazon S3 console and select bucket bucket-public-dev-${DEFAULT_ACCOUNT_ID}`,
         "Navigate to Permissions -> Block public access (bucket settings)",
         "Enable 'Block all public access' and save changes",
         "Audit IAM bucket policies for principal '*' statements"
@@ -41,7 +42,7 @@ const DEFAULT_ADVISOR_ENVELOPE = {
     },
     {
       findingId: "f-cost-01",
-      tenantId: "tenant-442255790179",
+      tenantId: `tenant-${DEFAULT_ACCOUNT_ID}`,
       pillar: "COST",
       resourceId: "i-0987654321fedcba0",
       resourceType: "EC2_INSTANCE",
@@ -65,9 +66,9 @@ const DEFAULT_ADVISOR_ENVELOPE = {
     },
     {
       findingId: "f-sec-02",
-      tenantId: "tenant-442255790179",
+      tenantId: `tenant-${DEFAULT_ACCOUNT_ID}`,
       pillar: "SECURITY",
-      resourceId: "442255790179-root",
+      resourceId: `${DEFAULT_ACCOUNT_ID}-root`,
       resourceType: "IAM_ROOT_ACCOUNT",
       title: "AWS Root Account Access Key Active",
       description: "An active programmatic access key exists on the AWS root account principal.",
@@ -89,7 +90,7 @@ const DEFAULT_ADVISOR_ENVELOPE = {
     },
     {
       findingId: "f-perf-01",
-      tenantId: "tenant-442255790179",
+      tenantId: `tenant-${DEFAULT_ACCOUNT_ID}`,
       pillar: "PERFORMANCE",
       resourceId: "db-prod-postgres-primary",
       resourceType: "RDS_DB_INSTANCE",
@@ -112,7 +113,7 @@ const DEFAULT_ADVISOR_ENVELOPE = {
     },
     {
       findingId: "f-rel-01",
-      tenantId: "tenant-442255790179",
+      tenantId: `tenant-${DEFAULT_ACCOUNT_ID}`,
       pillar: "RELIABILITY",
       resourceId: "cg-alert-dispatcher",
       resourceType: "LAMBDA_FUNCTION",
@@ -135,9 +136,9 @@ const DEFAULT_ADVISOR_ENVELOPE = {
     },
     {
       findingId: "f-op-01",
-      tenantId: "tenant-442255790179",
+      tenantId: `tenant-${DEFAULT_ACCOUNT_ID}`,
       pillar: "OPERATIONAL_EXCELLENCE",
-      resourceId: "442255790179-config",
+      resourceId: `${DEFAULT_ACCOUNT_ID}-config`,
       resourceType: "AWS_CONFIG",
       title: "AWS Config Recorder Disabled in Region",
       description: "AWS Config resource changes recording is disabled, leaving compliance audit trail gaps.",
@@ -183,9 +184,8 @@ export default function AdvisorPillarDashboard() {
       try {
         const token = localStorage.getItem("token");
         if (!token) return;
-        const API = "https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod";
         const query = selectedPillar === "ALL" ? "all" : selectedPillar.toLowerCase();
-        const res = await fetch(`${API}/advise?pillar=${query}`, {
+        const res = await fetch(`${API_BASE}/advise?pillar=${query}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         if (res.ok) {
@@ -293,7 +293,7 @@ export default function AdvisorPillarDashboard() {
               />
             </div>
             <p style={{ fontSize: "13px", color: "var(--muted)", margin: "4px 0 0 0" }}>
-              AWS Account: <strong style={{ color: "var(--text)" }}>442255790179</strong> &middot; Multi-category recommendations across all 5 Well-Architected pillars
+              AWS Account: <strong style={{ color: "var(--text)" }}>{DEFAULT_ACCOUNT_ID}</strong> &middot; Multi-category recommendations across all 5 Well-Architected pillars
             </p>
           </div>
         </div>

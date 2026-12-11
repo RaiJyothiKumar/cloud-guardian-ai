@@ -4,6 +4,7 @@ import {
   LayoutDashboard, Bell, Server, Shield, ShieldCheck,
   Settings, Users, GraduationCap, Sun, Moon, LogOut
 } from "lucide-react";
+import { API_BASE, isDemoModeActive } from "../config/api";
 
 // ── Nav structure with section grouping ───────────────────────
 const NAV_SECTIONS = [
@@ -77,7 +78,7 @@ function MainLayout({ children, active, alertCount = 0 }) {
       const token = localStorage.getItem("token");
       const sessionId = localStorage.getItem("sessionId");
       if (token && sessionId) {
-        await fetch("https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod/revoke-session", {
+        await fetch(`${API_BASE}/revoke-session`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
           body: JSON.stringify({ sessionId })
@@ -131,6 +132,24 @@ function MainLayout({ children, active, alertCount = 0 }) {
           <div>
             <h2 className="brand-title">Cloud Guardian</h2>
             <p className="brand-subtitle">AI Security Platform</p>
+            {isDemoModeActive() && (
+              <span
+                style={{
+                  display: "inline-block",
+                  marginTop: 5,
+                  fontSize: 10,
+                  fontWeight: 700,
+                  letterSpacing: "0.04em",
+                  padding: "2px 8px",
+                  borderRadius: 10,
+                  background: "rgba(59, 130, 246, 0.16)",
+                  color: "#60a5fa",
+                  border: "1px solid rgba(59, 130, 246, 0.35)"
+                }}
+              >
+                Demo Mode
+              </span>
+            )}
           </div>
         </div>
 

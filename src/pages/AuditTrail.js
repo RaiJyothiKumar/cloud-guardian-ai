@@ -8,8 +8,7 @@ import {
 import { AuditSkeleton } from "../components/Skeleton";
 import { toast } from "../components/Toast";
 import { motion, AnimatePresence } from "framer-motion";
-
-const API = "https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod";
+import { API_BASE as API } from "../config/api";
 
 function AuditTrail() {
   const [securityData, setSecurityData] = useState(null);

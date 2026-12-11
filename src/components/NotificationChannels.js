@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { toast } from "./Toast";
 import { Loader2, Bell, Plus, Trash2, Webhook, MessageSquare, Mail } from "lucide-react";
-
-const API = "https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod";
+import { API_BASE as API } from "../config/api";
 
 function NotificationChannels() {
   const [channels, setChannels] = useState([]);

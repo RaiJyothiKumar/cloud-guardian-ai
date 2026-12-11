@@ -5,8 +5,7 @@ import NotificationChannels from "../components/NotificationChannels";
 import GovernanceSettings from "../components/GovernanceSettings";
 import { QRCodeSVG } from "qrcode.react";
 import { ShieldAlert, Save, Loader2, AlertTriangle, Users, UserPlus, X, ShieldCheck, Eye, Wrench, ArrowLeftRight, Lock, Key, Crown, Cloud, Plug, Trash2, Plus } from "lucide-react";
-
-const API = "https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod";
+import { API_BASE as API, DEFAULT_ACCOUNT_ID } from "../config/api";
 
 function Settings() {
   const [threshold, setThreshold]   = useState(80);
@@ -971,7 +970,7 @@ function AwsConnectionsPanel({ API }) {
     Statement: [
       {
         Effect: "Allow",
-        Principal: { AWS: "arn:aws:iam::442255790179:root" },
+        Principal: { AWS: `arn:aws:iam::${DEFAULT_ACCOUNT_ID}:root` },
         Action: "sts:AssumeRole",
         Condition: {
           StringEquals: { "sts:ExternalId": externalId }
@@ -1078,7 +1077,7 @@ function AwsConnectionsPanel({ API }) {
               🛡️ TENANT ISOLATION: ACTIVE
             </span>
             <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 12, background: "rgba(139, 92, 246, 0.15)", color: "#8b5cf6", border: "1px solid rgba(139, 92, 246, 0.3)" }}>
-              🔑 ACCOUNT: 442255790179
+              🔑 ACCOUNT: {DEFAULT_ACCOUNT_ID}
             </span>
             <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 12, background: "rgba(245, 158, 11, 0.15)", color: "#f59e0b", border: "1px solid rgba(245, 158, 11, 0.3)" }}>
               ⚡ QUOTA: SUPEROWNER BYPASS (ENTERPRISE)

@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { toast } from "./Toast";
 import { Save, ShieldCheck, Plus, Trash2, Cpu, Database, HardDrive, Clock, History, RotateCcw } from "lucide-react";
-
-const API = "https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod";
+import { API_BASE as API } from "../config/api";
 
 const SERVICES = [
   { id: "ec2", name: "Elastic Compute Cloud (EC2)", icon: Cpu },

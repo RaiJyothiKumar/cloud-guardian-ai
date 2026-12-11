@@ -1,9 +1,9 @@
 from rbac_utils import require_role, filter_items_by_tenant
 import json
-import boto3
 import uuid
+from shared.aws_clients import get_resource
 
-dynamodb = boto3.resource("dynamodb")
+dynamodb = get_resource("dynamodb")
 channels_table = dynamodb.Table("cg_notification_channels")
 
 def response(code, body):

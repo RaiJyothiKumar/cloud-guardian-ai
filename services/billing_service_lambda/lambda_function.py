@@ -4,6 +4,7 @@ import boto3
 import datetime
 import math
 from decimal import Decimal
+from shared.aws_clients import get_resource, get_client, DEFAULT_ADMIN_EMAIL
 
 class DecimalEncoder(json.JSONEncoder):
     def default(self, obj):
@@ -11,12 +12,12 @@ class DecimalEncoder(json.JSONEncoder):
             return int(obj) if obj % 1 == 0 else float(obj)
         return super(DecimalEncoder, self).default(obj)
 
-dynamodb = boto3.resource('dynamodb')
+dynamodb = get_resource('dynamodb')
 table = dynamodb.Table('cg_billing_history')
 free_tier_table = dynamodb.Table('cg_free_tier_tracking')
 alerts_table = dynamodb.Table('cg_alerts')
-ce = boto3.client('ce')
-cloudwatch = boto3.client('cloudwatch')
+ce = get_client('ce')
+cloudwatch = get_client('cloudwatch')
 
 EC2_FREE_TIER_HOURS = 750
 S3_FREE_TIER_GB = 5
@@ -28,7 +29,7 @@ def generate_free_tier_intelligence(user_email):
     days_in_month = 30
     iso_now = datetime.datetime.utcnow().isoformat() + "Z"
 
-    # Tracked services + AWS Free Tier limits (account 442255790179)
+    # Tracked services + AWS Free Tier limits
     # Dynamic fetching from Cost Explorer
     start_date = today.replace(day=1).strftime('%Y-%m-%d')
     end_date = (today + datetime.timedelta(days=1)).strftime('%Y-%m-%d')
@@ -171,7 +172,7 @@ def generate_free_tier_intelligence(user_email):
     ]
 
     # Evaluate status & persist tracking records to cg_free_tier_tracking
-    tenant = user_email if user_email else "govindurai1981@gmail.com"
+    tenant = user_email if user_email else DEFAULT_ADMIN_EMAIL
     for item in services_data:
         pct = item["percentUsed"]
         if pct > 95:

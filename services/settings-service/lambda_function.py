@@ -1,15 +1,13 @@
 import json
-import boto3
 import jwt
 from decimal import Decimal
+from shared.aws_clients import get_resource, JWT_SECRET
 
 # =========================
 # CONFIG
 # =========================
 
-JWT_SECRET = "cloudguardian-secret-key"
-
-dynamodb = boto3.resource("dynamodb")
+dynamodb = get_resource("dynamodb")
 
 table = dynamodb.Table("cg_settings")
 
@@ -182,8 +180,14 @@ def lambda_handler(event, context):
 
             print("SAVING:", item)
 
-            table.put_item(
-                Item=item
+            table.update_item(
+                Key={"email": email},
+                UpdateExpression="SET threshold = :t, autoStop = :a, safeMode = :s",
+                ExpressionAttributeValues={
+                    ":t": item["threshold"],
+                    ":a": item["autoStop"],
+                    ":s": item["safeMode"],
+                },
             )
 
             return response(200, {

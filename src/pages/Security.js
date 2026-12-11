@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import MainLayout from '../layouts/MainLayout';
 import { Shield, ShieldAlert, CheckCircle, Target, Activity, Lock, Search, Filter, RefreshCw, AlertTriangle, ChevronRight, XCircle } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
+import { API_BASE } from '../config/api';
 
 export default function Security() {
     const [loading, setLoading] = useState(true);
@@ -15,15 +16,13 @@ export default function Security() {
     const fetchSecurityData = async () => {
         const token = localStorage.getItem('token');
         if (!token) {
-            navigate('/login');
+            navigate('/');
             return;
         }
 
         const headers = {
             'Authorization': `Bearer ${token}`
         };
-
-        const API_BASE = 'https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod';
 
         try {
             setLoading(true);

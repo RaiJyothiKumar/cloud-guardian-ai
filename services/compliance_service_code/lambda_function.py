@@ -2,8 +2,9 @@ from rbac_utils import require_role
 import json
 import boto3
 from boto3.dynamodb.conditions import Key
+from shared.aws_clients import get_resource
 
-dynamodb = boto3.resource('dynamodb')
+dynamodb = get_resource('dynamodb')
 compliance_table = dynamodb.Table('cg_compliance_controls')
 
 def generate_fallback_controls(tenant_id, framework):

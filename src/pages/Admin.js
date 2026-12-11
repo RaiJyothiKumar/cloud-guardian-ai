@@ -9,8 +9,7 @@ import {
   Clock, ShieldCheck, Mail, Shield, TrendingUp, Key
 } from "lucide-react";
 import { AdminSkeleton } from "../components/Skeleton";
-
-const API = "https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod";
+import { API_BASE as API } from "../config/api";
 
 // ── Module F.3 Source/Verification Badge Helper ────────────────
 function SourceBadge({ source = "AWS_DYNAMODB", verified = true, error, lastFetched }) {
@@ -147,7 +146,7 @@ function Admin() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || "Failed to generate link");
-      setRecoveryLink(`http://localhost:3000/recover?token=${data.token}`);
+      setRecoveryLink(`${window.location.origin}/recover?token=${data.token}`);
       setRecoveryStatus("Link generated successfully!");
       setRecoveryEmail("");
     } catch (err) {

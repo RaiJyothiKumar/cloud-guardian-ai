@@ -2,7 +2,6 @@
 """
 verification_middleware.py
 Module F.4 -- Verification Middleware & No-Silent-Fallback Enforcement
-Cloud Guardian AI -- Target Account: 442255790179
 """
 
 import functools

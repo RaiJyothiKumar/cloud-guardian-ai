@@ -1,10 +1,10 @@
 from rbac_utils import require_role
 import json
-import boto3
 import datetime
+from shared.aws_clients import get_resource, DEFAULT_ADMIN_EMAIL
 
-dynamodb = boto3.resource('dynamodb')
-sessions_table = dynamodb.Table('cg_device_sessions')
+dynamodb = get_resource('dynamodb')
+sessions_table = dynamodb.Table('cg_sessions')
 
 @require_role("VIEWER")
 def lambda_handler(event, context):
@@ -19,15 +19,15 @@ def lambda_handler(event, context):
             "body": ""
         }
     try:
-        user_email = event.get('queryStringParameters', {}).get('email', 'govindurai1981@gmail.com') if event.get('queryStringParameters') else 'govindurai1981@gmail.com'
+        authorizer_email = event.get('requestContext', {}).get('authorizer', {}).get('email', DEFAULT_ADMIN_EMAIL)
+        user_email = (event.get('queryStringParameters') or {}).get('email', authorizer_email) or authorizer_email
 
         sessions = []
         try:
-            # We would scan or query by email here using a GSI, but for simplicity let's scan all to find matching.
-            # In production, use GSI on email
+            # Query/scan cg_sessions matching userId or email
             res = sessions_table.scan()
             for item in res.get('Items', []):
-                if item.get('email') == user_email:
+                if item.get('userId') == user_email or item.get('email') == user_email:
                     sessions.append(item)
         except Exception as e:
             print("DB Scan Error:", e)

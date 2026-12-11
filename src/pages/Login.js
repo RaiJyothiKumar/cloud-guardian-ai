@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Eye, EyeOff, Shield, Loader2, AlertCircle } from "lucide-react";
+import { Eye, EyeOff, Shield, Loader2, AlertCircle, Sparkles } from "lucide-react";
+import { API_BASE } from "../config/api";
+import { getDemoAuthSession } from "../mocks/demoInterceptor";
 
 function Login() {
   const navigate = useNavigate();
@@ -21,10 +23,11 @@ function Login() {
     }
     setMsg("");
     setLoading(true);
+    localStorage.removeItem("cg_demo_mode");
 
     try {
       const res = await fetch(
-        "https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod/login",
+        `${API_BASE}/login`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -66,10 +69,11 @@ function Login() {
     }
     setMsg("");
     setLoading(true);
+    localStorage.removeItem("cg_demo_mode");
 
     try {
       const res = await fetch(
-        "https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod/login-mfa",
+        `${API_BASE}/login-mfa`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -95,6 +99,19 @@ function Login() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleDemoLogin = () => {
+    const demoSession = getDemoAuthSession();
+    localStorage.setItem("cg_demo_mode", "true");
+    localStorage.setItem("token", demoSession.token);
+    localStorage.setItem("refreshToken", demoSession.refreshToken);
+    localStorage.setItem("sessionId", demoSession.sessionId);
+    localStorage.setItem("email", demoSession.email);
+    localStorage.setItem("role", demoSession.role);
+    localStorage.setItem("tenantId", demoSession.tenantId);
+    localStorage.setItem("cg_user", JSON.stringify(demoSession));
+    navigate("/dashboard");
   };
 
   return (
@@ -198,6 +215,30 @@ function Login() {
               disabled={loading}
             >
               {loading ? <><Loader2 size={15} className="spin" /> Signing in...</> : "Sign In"}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDemoLogin}
+              disabled={loading}
+              style={{
+                marginTop: 10,
+                padding: "10px 20px",
+                fontSize: 13,
+                fontWeight: 600,
+                width: "100%",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+                borderRadius: 8,
+                cursor: "pointer",
+                background: "rgba(59, 130, 246, 0.12)",
+                color: "#60a5fa",
+                border: "1px solid rgba(59, 130, 246, 0.35)"
+              }}
+            >
+              <Sparkles size={14} /> One-Click Demo Login
             </button>
           </form>
           ) : (

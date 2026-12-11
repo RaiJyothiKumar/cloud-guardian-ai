@@ -3,9 +3,10 @@ import json
 import boto3
 import datetime
 from decimal import Decimal
+from shared.aws_clients import get_resource, get_client
 
-dynamodb = boto3.resource("dynamodb")
-sts_client = boto3.client("sts")
+dynamodb = get_resource("dynamodb")
+sts_client = get_client("sts")
 
 alerts_table = dynamodb.Table("cg_alerts")
 settings_table = dynamodb.Table("cg_settings")
@@ -40,8 +41,8 @@ def get_tenant_role(email):
 
 def scan_aws_alerts(email, role_arn, tenant_id):
     # Default local clients
-    gd_client = boto3.client('guardduty')
-    sh_client = boto3.client('securityhub')
+    gd_client = get_client('guardduty')
+    sh_client = get_client('securityhub')
 
     if role_arn:
         try:
@@ -175,7 +176,7 @@ def scan_aws_alerts(email, role_arn, tenant_id):
             # Trigger notification service if CRITICAL
             if str(alert.get("Severity")).upper() == "CRITICAL" or str(alert.get("Severity")).upper() == "HIGH":
                 try:
-                    lambda_client = boto3.client('lambda')
+                    lambda_client = get_client('lambda')
                     lambda_client.invoke(
                         FunctionName="notification-service",
                         InvocationType="Event",
@@ -296,7 +297,7 @@ def lambda_handler(event, context):
                 severity = str(body.get("severity", "")).upper()
                 if severity == "CRITICAL" or severity == "HIGH":
                     try:
-                        lambda_client = boto3.client('lambda')
+                        lambda_client = get_client('lambda')
                         lambda_client.invoke(
                             FunctionName="notification-service",
                             InvocationType="Event",

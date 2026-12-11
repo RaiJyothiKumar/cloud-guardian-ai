@@ -3,8 +3,7 @@ import MainLayout from "../layouts/MainLayout";
 import { toast } from "../components/Toast";
 import { Server, ShieldAlert, Monitor, Smartphone, Loader2, AlertTriangle, X, Download } from "lucide-react";
 import { SessionsGridSkeleton } from "../components/Skeleton";
-
-const API = "https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod";
+import { API_BASE as API } from "../config/api";
 
 function getDeviceIcon(device) {
   const s = String(device || "").toLowerCase();

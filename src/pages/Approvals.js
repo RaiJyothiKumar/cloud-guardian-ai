@@ -2,8 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Check, X, ShieldAlert, Clock, User, FileText, ChevronRight, ShieldCheck } from "lucide-react";
 import { toast } from "../components/Toast";
 import MainLayout from "../layouts/MainLayout";
-
-const API = "https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod";
+import { API_BASE as API } from "../config/api";
 
 function Approvals() {
   const [approvals, setApprovals] = useState([]);

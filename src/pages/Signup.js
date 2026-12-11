@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, Shield, Loader2, AlertCircle, CheckCircle, KeyRound } from "lucide-react";
+import { API_BASE } from "../config/api";
 
 function Signup() {
   const navigate = useNavigate();
@@ -24,7 +25,7 @@ function Signup() {
     setLoading(true);
     try {
       const res = await fetch(
-        "https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod/send-otp",
+        `${API_BASE}/send-otp`,
         { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) }
       );
       const data = await res.json();
@@ -49,7 +50,7 @@ function Signup() {
     setLoading(true);
     try {
       const res = await fetch(
-        "https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod/verify-otp",
+        `${API_BASE}/verify-otp`,
         { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password, otp, organizationName }) }
       );
       const data = await res.json();

@@ -2,12 +2,12 @@
 """
 metadata_enricher.py
 Module G.3 -- Metadata Tagging & Lifecycle State Enrichment Engine
-Cloud Guardian AI -- Target AWS Account: 442255790179
 """
 
 import datetime
 import json
 from typing import Any, Dict, List, Optional
+from shared.aws_clients import DEFAULT_ACCOUNT_ID
 
 # Import Module F verification envelope helper
 try:
@@ -59,7 +59,7 @@ LIFECYCLE_RULE_TABLE = {
 
 def enrich_resource_metadata(
     resource: Dict[str, Any],
-    account_id: str = "442255790179",
+    account_id: str = DEFAULT_ACCOUNT_ID,
     override_lifecycle_state: Optional[str] = None
 ) -> Dict[str, Any]:
     """
@@ -99,7 +99,7 @@ def enrich_resource_metadata(
 
 def enrich_inventory_batch(
     inventory_items: List[Dict[str, Any]],
-    account_id: str = "442255790179"
+    account_id: str = DEFAULT_ACCOUNT_ID
 ) -> Dict[str, Any]:
     """
     Enriches a batch of resource items and wraps the result in a Module F verified envelope.

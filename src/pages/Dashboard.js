@@ -13,6 +13,7 @@ import {
 import { DashboardSkeleton } from "../components/Skeleton";
 import AssetInventoryStrip from "../components/AssetInventoryStrip";
 import AdvisorPillarDashboard from "../components/AdvisorPillarDashboard";
+import { API_BASE } from "../config/api";
 
 // ── Module F.2 Frontend Envelope Extraction & Badge Helper ────
 function SourceBadge({ meta }) {
@@ -144,15 +145,15 @@ function Dashboard() {
       // Parallel fetch: /status + /billing (Rule 3: build live pipeline first)
       const [statusRes, billingRes, summaryRes] = await Promise.all([
         fetch(
-          `https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod/status?email=${userData.email}`,
+          `${API_BASE}/status?email=${userData.email}`,
           { method: "GET", headers }
         ),
         fetch(
-          `https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod/billing?email=${userData.email}`,
+          `${API_BASE}/billing?email=${userData.email}`,
           { method: "GET", headers }
         ).catch(() => null),
         fetch(
-          `https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod/dashboard-summary?email=${userData.email}`,
+          `${API_BASE}/dashboard-summary?email=${userData.email}`,
           { method: "GET", headers }
         ).catch(() => null),
       ]);

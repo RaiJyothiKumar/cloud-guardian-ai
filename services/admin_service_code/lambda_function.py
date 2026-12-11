@@ -1,7 +1,7 @@
 from rbac_utils import require_role
 import json
-import boto3
 from decimal import Decimal
+from shared.aws_clients import get_resource, get_client, SES_SENDER_EMAIL, APP_BASE_URL
 
 class DecimalEncoder(json.JSONEncoder):
     def default(self, obj):
@@ -11,7 +11,7 @@ class DecimalEncoder(json.JSONEncoder):
             return float(obj)
         return super(DecimalEncoder, self).default(obj)
 
-dynamodb = boto3.resource('dynamodb')
+dynamodb = get_resource('dynamodb')
 
 alerts_table = dynamodb.Table('cg_alerts')
 users_table = dynamodb.Table('cg_users')
@@ -73,11 +73,11 @@ def lambda_handler(event, context):
             )
 
             # Send Email
-            ses = boto3.client('ses', region_name='us-east-1')
-            link = f"http://localhost:3000/recover?token={recovery_token}"
+            ses = get_client('ses')
+            link = f"{APP_BASE_URL}/recover?token={recovery_token}"
             try:
                 ses.send_email(
-                    Source="raijyothikumar7@gmail.com",
+                    Source=SES_SENDER_EMAIL,
                     Destination={"ToAddresses": [target_email]},
                     Message={
                         "Subject": {"Data": "Emergency Account Recovery"},

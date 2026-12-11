@@ -1,10 +1,20 @@
+import os
+import boto3
+import json
+import hashlib
+from datetime import datetime
+from shared.aws_clients import get_resource, JWT_SECRET as _CONFIG_JWT_SECRET
+
+JWT_SECRET = os.environ.get("JWT_SECRET", _CONFIG_JWT_SECRET)
+
+
 def decode_jwt_token(token):
     try:
         import jwt
-        return jwt.decode(token, "cloudguardian-secret-key", algorithms=["HS256"])
+        return jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
     except Exception:
         pass
-    import base64, json
+    import base64
     try:
         parts = token.split(".")
         if len(parts) >= 2:
@@ -15,13 +25,8 @@ def decode_jwt_token(token):
         print("Fallback JWT decode error:", str(e))
     return {}
 
-import boto3
-import json
-import hashlib
-from datetime import datetime
 
-JWT_SECRET = "cloudguardian-secret-key"
-dynamodb = boto3.resource('dynamodb', region_name='us-east-1')
+dynamodb = get_resource('dynamodb')
 members_table = dynamodb.Table('cg_tenant_members')
 tenants_table = dynamodb.Table('cg_tenants')
 rate_limits_table = dynamodb.Table('cg_rate_limits')

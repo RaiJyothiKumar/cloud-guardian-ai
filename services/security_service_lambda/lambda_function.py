@@ -3,10 +3,11 @@ import json
 import boto3
 from boto3.dynamodb.conditions import Key
 import datetime
+from shared.aws_clients import get_client, get_resource
 
-sts_client = boto3.client('sts')
-dynamodb = boto3.resource('dynamodb')
-events_client = boto3.client('events')
+sts_client = get_client('sts')
+dynamodb = get_resource('dynamodb')
+events_client = get_client('events')
 
 REMEDIATION_PLAYBOOK = {
     "ROOT_ACCESS_KEYS": {
@@ -162,10 +163,10 @@ def lambda_handler(event, context):
             
         tenant_id = event.get("requestContext", {}).get("authorizer", {}).get("tenantId", "default-tenant")
         
-        iam = boto3.client('iam')
-        ec2 = boto3.client('ec2')
-        s3 = boto3.client('s3')
-        secretsmanager = boto3.client('secretsmanager')
+        iam = get_client('iam')
+        ec2 = get_client('ec2')
+        s3 = get_client('s3')
+        secretsmanager = get_client('secretsmanager')
         
         role_arn = get_tenant_role(email)
         if role_arn:

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { Shield, Loader2, CheckCircle } from "lucide-react";
+import { API_BASE } from "../config/api";
 
 function Recover() {
   const [searchParams] = useSearchParams();
@@ -29,7 +30,7 @@ function Recover() {
     setLoading(true);
 
     try {
-      const res = await fetch("https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod/accept-recovery", {
+      const res = await fetch(`${API_BASE}/accept-recovery`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token, newPassword })

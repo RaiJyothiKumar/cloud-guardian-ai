@@ -8,6 +8,9 @@ import {
 } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 
+import { API_BASE, isDemoModeActive } from "./config/api";
+import { handleDemoRequest } from "./mocks/demoInterceptor";
+
 import { ToastContainer } from "./components/Toast";
 import OnboardingWizard from "./components/OnboardingWizard";
 
@@ -35,71 +38,9 @@ let refreshTokenPromise = null;
 window.fetch = async (...args) => {
   const url = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url ? args[0].url : "");
   const options = args[1] || {};
-  const method = (options.method || "GET").toUpperCase();
 
-  // ── Intercept AWS Connections API for unprovisioned API Gateway environments ──
-  if (url.includes("/connections")) {
-    let saved = [];
-    try {
-      saved = JSON.parse(localStorage.getItem("cg_aws_connections_list") || "[]");
-    } catch (e) { saved = []; }
-
-    if (method === "GET") {
-      return new Response(JSON.stringify({ connections: saved }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" }
-      });
-    }
-
-    if (method === "POST") {
-      let body = {};
-      try {
-        body = typeof options.body === "string" ? JSON.parse(options.body) : (options.body || {});
-      } catch (e) { body = {}; }
-
-      const roleArn = (body.roleArn || "").trim();
-      if (!roleArn || roleArn.includes("fake") || roleArn.includes("123456789012")) {
-        return new Response(JSON.stringify({
-          message: "STS validation failed. Please ensure the Trust Policy is correct and grants Cloud Guardian access.",
-          error: "AccessDenied"
-        }), {
-          status: 400,
-          headers: { "Content-Type": "application/json" }
-        });
-      }
-
-      const accIdMatch = roleArn.match(/::(\d+):/);
-      const accountId = accIdMatch ? accIdMatch[1] : "093796421952";
-      const newConn = {
-        accountId,
-        roleArn,
-        alias: body.alias || `AWS Account (${accountId})`,
-        status: "CONNECTED",
-        connectedAt: new Date().toISOString()
-      };
-
-      const updated = [...saved.filter(c => c.accountId !== accountId), newConn];
-      localStorage.setItem("cg_aws_connections_list", JSON.stringify(updated));
-
-      return new Response(JSON.stringify({
-        message: "AWS account connected successfully.",
-        connection: newConn
-      }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" }
-      });
-    }
-
-    if (method === "DELETE") {
-      const parts = url.split("/");
-      const accId = parts[parts.length - 1];
-      const updated = saved.filter(c => c.accountId !== accId);
-      localStorage.setItem("cg_aws_connections_list", JSON.stringify(updated));
-      return new Response(JSON.stringify({ message: "Connection removed successfully." }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" }
-      });
-    }
+  if (isDemoModeActive()) {
+    return handleDemoRequest(url, options);
   }
 
   let response = await originalFetch(...args);
@@ -110,7 +51,7 @@ window.fetch = async (...args) => {
     if (refreshToken) {
       try {
         if (!refreshTokenPromise) {
-          refreshTokenPromise = originalFetch("https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod/refresh", {
+          refreshTokenPromise = originalFetch(`${API_BASE}/refresh`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ refreshToken })

@@ -1,25 +1,21 @@
 # Stage 1: Build the React Application
-FROM node:18-alpine as build
+FROM node:20-alpine AS build
 WORKDIR /app
 
-# Copy package files and install dependencies
-COPY package.json package-lock.json* ./
-RUN npm install
+ARG REACT_APP_API_BASE=""
+ENV REACT_APP_API_BASE=$REACT_APP_API_BASE
 
-# Copy all source files and build
-COPY . .
+COPY package.json package-lock.json* ./
+RUN npm install --no-audit --no-fund
+
+COPY public ./public
+COPY src ./src
 RUN npm run build
 
-# Stage 2: Serve with Nginx
+# Stage 2: Serve with Nginx (SPA fallback)
 FROM nginx:alpine
-# Copy custom nginx configuration if you have one, or just use the default
-# COPY nginx.conf /etc/nginx/conf.d/default.conf
-
-# Copy the built assets from the build stage to Nginx
+COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/build /usr/share/nginx/html
 
-# Expose port 80
 EXPOSE 80
-
-# Start Nginx
 CMD ["nginx", "-g", "daemon off;"]

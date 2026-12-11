@@ -1,10 +1,10 @@
 import json
-import boto3
 import datetime
 from decimal import Decimal
+from shared.aws_clients import get_client, get_resource, DEFAULT_ADMIN_EMAIL, DEFAULT_ACCOUNT_ID
 
-cloudwatch = boto3.client('cloudwatch', region_name='us-east-1')
-dynamodb = boto3.resource('dynamodb', region_name='us-east-1')
+cloudwatch = get_client('cloudwatch')
+dynamodb = get_resource('dynamodb')
 table = dynamodb.Table('cg_predictions')
 audit_table = dynamodb.Table('cg_audit_logs')
 res_table = dynamodb.Table('cg_resource_metadata')
@@ -75,9 +75,11 @@ def get_discovered_resources():
 def lambda_handler(event, context):
     print("Executing Multi-Resource AI Prediction & Temporal Learning Engine (Module H.1 & H.3)...")
 
-    # Target tenant / email (matching real AWS account 442255790179)
-    record_id = "govindurai1981@gmail.com"
-    resource_id = "ACCOUNT_442255790179"
+    # Target tenant / email from query/authorizer/env
+    params = event.get("queryStringParameters") or {}
+    authorizer_email = event.get("requestContext", {}).get("authorizer", {}).get("email", DEFAULT_ADMIN_EMAIL)
+    record_id = params.get("email") or authorizer_email or DEFAULT_ADMIN_EMAIL
+    resource_id = f"ACCOUNT_{DEFAULT_ACCOUNT_ID}"
     iso_now = datetime.datetime.utcnow().isoformat() + "Z"
 
     # 1. Compute Temporal Learning Profile from cg_audit_logs

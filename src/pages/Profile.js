@@ -6,8 +6,7 @@ import {
 } from "lucide-react";
 import { Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer } from 'recharts';
 import { ProfileSkeleton } from "../components/Skeleton";
-
-const API = "https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod";
+import { API_BASE as API } from "../config/api";
 
 function Profile() {
   const [skills,      setSkills]      = useState([]);

@@ -1,8 +1,9 @@
 import json
 import boto3
 from rbac_utils import require_min_role
+from shared.aws_clients import get_resource
 
-dynamodb = boto3.resource('dynamodb')
+dynamodb = get_resource('dynamodb')
 members_table = dynamodb.Table('cg_tenant_members')
 users_table = dynamodb.Table('cg_users')
 

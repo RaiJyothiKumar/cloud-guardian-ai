@@ -3,8 +3,7 @@ import MainLayout from "../layouts/MainLayout";
 import { toast } from "../components/Toast";
 import { Key, Plus, Copy, AlertTriangle, Loader2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-
-const API = "https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod";
+import { API_BASE as API } from "../config/api";
 
 function ApiKeys() {
   const [keys, setKeys] = useState([]);

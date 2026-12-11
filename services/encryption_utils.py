@@ -2,12 +2,8 @@ import base64
 import json
 import hashlib
 import hmac
-import boto3
 from botocore.exceptions import ClientError
-
-# Default master secret key for envelope encryption when Customer KMS Key ARN is not specified.
-# In AWS Lambda production, this is derived from AWS KMS / Secrets Manager or IAM Key Policy.
-DEFAULT_ENVELOPE_KEY = b"cloudguardian-enterprise-kms-managed-master-key-256"
+from shared.aws_clients import get_client, get_resource, DEFAULT_ENVELOPE_KEY
 
 def _derive_tenant_key(tenant_id: str) -> bytes:
     """Derive a tenant-specific 256-bit key using HMAC-SHA256 (Encryption Context binding)."""
@@ -24,7 +20,7 @@ def get_tenant_encryption_metadata(tenant_id: str) -> dict:
     Returns default MANAGED metadata if table/record is not found.
     """
     try:
-        dynamodb = boto3.resource('dynamodb', region_name='us-east-1')
+        dynamodb = get_resource('dynamodb')
         table = dynamodb.Table('cg_encryption_metadata')
         res = table.get_item(Key={'tenantId': tenant_id})
         if 'Item' in res:
@@ -58,7 +54,7 @@ def encrypt_field(plaintext: str, tenant_id: str, kms_key_arn: str = None) -> st
 
     if kms_key_arn and kms_key_arn.startswith("arn:aws:kms:"):
         try:
-            kms_client = boto3.client('kms', region_name='us-east-1')
+            kms_client = get_client('kms')
             response = kms_client.encrypt(
                 KeyId=kms_key_arn,
                 Plaintext=plaintext.encode('utf-8'),
@@ -92,7 +88,7 @@ def decrypt_field(ciphertext: str, tenant_id: str, kms_key_arn: str = None) -> s
     
     if kms_key_arn and kms_key_arn.startswith("arn:aws:kms:"):
         try:
-            kms_client = boto3.client('kms', region_name='us-east-1')
+            kms_client = get_client('kms')
             ciphertext_blob = base64.b64decode(payload_b64.encode('utf-8'))
             response = kms_client.decrypt(
                 CiphertextBlob=ciphertext_blob,

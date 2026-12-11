@@ -1,8 +1,7 @@
 import { useState, useEffect } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { CheckCircle, AlertCircle, Loader2, Shield } from "lucide-react";
-
-const API = "https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod";
+import { API_BASE as API } from "../config/api";
 
 function AcceptInvite() {
   const [searchParams] = useSearchParams();

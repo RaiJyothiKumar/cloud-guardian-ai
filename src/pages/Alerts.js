@@ -2,8 +2,7 @@ import { useEffect, useState } from "react";
 import MainLayout from "../layouts/MainLayout";
 import { Search, AlertCircle, AlertTriangle, ShieldCheck, RefreshCw, Archive, Activity, Clock, FileText } from "lucide-react";
 import { AlertsGridSkeleton } from "../components/Skeleton";
-
-const API = "https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod";
+import { API_BASE as API } from "../config/api";
 
 function getSeverity(level) {
   const s = String(level || "SAFE").toUpperCase();

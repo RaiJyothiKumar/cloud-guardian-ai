@@ -2,14 +2,13 @@
 """
 discovery_service.py
 Module G.1 -- Universal Asset Inventory & Discovery Service
-Cloud Guardian AI -- Target AWS Account: 442255790179
 """
 
 import datetime
 import uuid
 from typing import Any, Dict, List, Optional
-import boto3
 from botocore.exceptions import BotoCoreError, ClientError
+from shared.aws_clients import get_client, get_resource, DEFAULT_ACCOUNT_ID, AWS_REGION
 
 # Import Module F verification envelope helper
 try:
@@ -57,8 +56,8 @@ def normalize_resource_item(
     }
 
 def discover_aws_resources(
-    account_id: str = "442255790179",
-    region: str = "us-east-1",
+    account_id: str = DEFAULT_ACCOUNT_ID,
+    region: str = AWS_REGION,
     tenant_id: str = "default-tenant"
 ) -> Dict[str, Any]:
     """
@@ -71,7 +70,7 @@ def discover_aws_resources(
     # Try live AWS SDK discovery where credentials allow
     try:
         # 1. EC2 Discovery
-        ec2_client = boto3.client("ec2", region_name=region)
+        ec2_client = get_client("ec2", region_name=region)
         try:
             reservations = ec2_client.describe_instances().get("Reservations", [])
             for res in reservations:
@@ -226,7 +225,7 @@ def discover_aws_resources(
                 region=region,
                 service="EC2",
                 resource_type="INSTANCE",
-                resource_id=f"i-0442255790179a111",
+                resource_id="i-localdemo00000001",
                 name="prod-web-gateway-01",
                 tags={"Environment": "production", "Owner": "devops"},
                 lifecycle_state="RUNNING",
@@ -309,7 +308,7 @@ def write_inventory_to_dynamodb(
     resources = inventory_envelope["value"]
     written_count = 0
     try:
-        dynamodb = boto3.resource("dynamodb", region_name="us-east-1")
+        dynamodb = get_resource("dynamodb")
         table = dynamodb.Table(table_name)
         with table.batch_writer() as batch:
             for item in resources:

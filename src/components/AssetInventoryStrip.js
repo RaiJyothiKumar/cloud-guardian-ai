@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Server, AlertTriangle, CheckCircle2 } from "lucide-react";
 import SourceBadge from "./SourceBadge";
+import { API_BASE, DEFAULT_ACCOUNT_ID } from "../config/api";
 
 /**
  * AssetInventoryStrip
@@ -35,8 +36,7 @@ export default function AssetInventoryStrip() {
       try {
         const token = localStorage.getItem("token");
         if (!token) return;
-        const API = "https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod";
-        const res = await fetch(`${API}/discovery`, {
+        const res = await fetch(`${API_BASE}/discovery`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         if (res.ok) {
@@ -135,7 +135,7 @@ export default function AssetInventoryStrip() {
                   letterSpacing: "0.01em"
                 }}
               >
-                Universal Asset Inventory (AWS: 442255790179)
+                Universal Asset Inventory (AWS: {DEFAULT_ACCOUNT_ID})
               </h3>
               <SourceBadge
                 verified={inventory.verified}

@@ -4,8 +4,9 @@ import boto3
 from boto3.dynamodb.conditions import Key
 import datetime
 import uuid
+from shared.aws_clients import get_resource
 
-dynamodb = boto3.resource('dynamodb')
+dynamodb = get_resource('dynamodb')
 timeline_table = dynamodb.Table('cg_security_timeline')
 
 def generate_fallback_timeline(tenant_id):

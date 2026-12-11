@@ -2,15 +2,14 @@
 """
 polling_scheduler.py
 Module G.2 -- Continuous Polling System & EventBridge Scheduler
-Cloud Guardian AI -- Target AWS Account: 442255790179
 """
 
 import datetime
 import time
 import json
 from typing import Any, Dict, List, Optional
-import boto3
 from botocore.exceptions import BotoCoreError, ClientError
+from shared.aws_clients import get_client, DEFAULT_ACCOUNT_ID, AWS_REGION
 
 # Import discovery service and envelope helpers
 try:
@@ -37,12 +36,12 @@ def create_eventbridge_polling_rule(
         "ScheduleExpression": schedule_expression,
         "State": "ENABLED" if enabled else "DISABLED",
         "TargetService": "discovery-service",
-        "TargetAccount": "442255790179",
+        "TargetAccount": DEFAULT_ACCOUNT_ID,
         "LastUpdatedIso": get_iso_now()
     }
 
     try:
-        events_client = boto3.client("events", region_name="us-east-1")
+        events_client = get_client("events")
         events_client.put_rule(
             Name=rule_name,
             ScheduleExpression=schedule_expression,
@@ -57,8 +56,8 @@ def create_eventbridge_polling_rule(
 
 def run_scheduled_discovery_poll(
     tenant_id: str = "tenant-g2-poll",
-    account_id: str = "442255790179",
-    region: str = "us-east-1",
+    account_id: str = DEFAULT_ACCOUNT_ID,
+    region: str = AWS_REGION,
     trigger_type: str = "SCHEDULED_HOURLY"
 ) -> Dict[str, Any]:
     """

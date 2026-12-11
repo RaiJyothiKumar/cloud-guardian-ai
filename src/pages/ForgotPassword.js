@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, Shield, Loader2, AlertCircle, CheckCircle, KeyRound } from "lucide-react";
+import { API_BASE } from "../config/api";
 
 function ForgotPassword() {
   const navigate = useNavigate();
@@ -22,7 +23,7 @@ function ForgotPassword() {
     setLoading(true);
     try {
       const res = await fetch(
-        "https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod/forgot-password",
+        `${API_BASE}/forgot-password`,
         { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) }
       );
       const data = await res.json();
@@ -47,7 +48,7 @@ function ForgotPassword() {
     setLoading(true);
     try {
       const res = await fetch(
-        "https://zbh7jvxzl8.execute-api.us-east-1.amazonaws.com/prod/reset-password",
+        `${API_BASE}/reset-password`,
         { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, otp, newPassword }) }
       );
       const data = await res.json();

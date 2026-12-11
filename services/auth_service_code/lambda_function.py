@@ -7,11 +7,19 @@ import random
 import hashlib
 import pyotp
 from rbac_utils import check_and_increment_quota, decrement_quota
+from shared.aws_clients import (
+    get_resource,
+    get_client,
+    AWS_ENDPOINT_URL,
+    JWT_SECRET,
+    SES_SENDER_EMAIL,
+    APP_BASE_URL,
+)
 
 from datetime import datetime, timedelta
 
 # AWS
-dynamodb = boto3.resource("dynamodb")
+dynamodb = get_resource("dynamodb")
 
 table = dynamodb.Table("cg_users")
 
@@ -34,7 +42,7 @@ members_table = dynamodb.Table("cg_tenant_members")
 refresh_tokens_table = dynamodb.Table("cg_refresh_tokens")
 
 # SES
-ses = boto3.client("ses")
+ses = get_client("ses")
 
 # CREATE REFRESH TOKEN
 def create_refresh_token(email, tenant_id=None):
@@ -60,8 +68,7 @@ def create_refresh_token(email, tenant_id=None):
     
     return raw_token
 
-# JWT SECRET
-JWT_SECRET = "cloudguardian-secret-key"
+# JWT SECRET loaded via shared.aws_clients (env-driven)
 
 # RESPONSE
 def response(code, body):
@@ -263,7 +270,7 @@ def issue_login_session(user, tenant_id, event):
                 
         try:
             ses.send_email(
-                Source="raijyothikumar@gmail.com",
+                Source=SES_SENDER_EMAIL,
                 Destination={"ToAddresses": [user["email"]]},
                 Message={
                     "Subject": {"Data": "New Login from Unknown Device"},
@@ -304,7 +311,7 @@ def issue_login_session(user, tenant_id, event):
     
     # ASYNC AUDIT TRAIL (Phase 6C)
     try:
-        lambda_client = boto3.client('lambda')
+        lambda_client = get_client('lambda')
         lambda_client.invoke(
             FunctionName='cg-audit-service',
             InvocationType='Event',
@@ -360,6 +367,10 @@ def hash_otp(otp):
 # SEND OTP EMAIL
 def send_otp_email(email, otp):
 
+    if AWS_ENDPOINT_URL:
+        print(f"[LOCAL FLOCI MODE] OTP for {email}: {otp}", flush=True)
+        return
+
     subject = "Cloud Guardian OTP Verification"
 
     body = f"""
@@ -371,7 +382,7 @@ This OTP expires in 10 minutes.
 """
 
     ses.send_email(
-        Source="raijyothikumar@gmail.com",
+        Source=SES_SENDER_EMAIL,
         Destination={
             "ToAddresses": [email]
         },
@@ -1336,12 +1347,12 @@ def lambda_handler(event, context):
         )
 
         # ── Send invite email (only succeeds if invitee is SES-verified) ──
-        invite_link = f"http://localhost:3000/accept-invite?token={invite_token}"
+        invite_link = f"{APP_BASE_URL}/accept-invite?token={invite_token}"
         ses_invite_sent = False
         ses_error = None
         try:
             ses.send_email(
-                Source="raijyothikumar@gmail.com",
+                Source=SES_SENDER_EMAIL,
                 Destination={"ToAddresses": [invitee_email]},
                 Message={
                     "Subject": {"Data": "You've been invited to join Cloud Guardian AI"},
@@ -1676,7 +1687,7 @@ def lambda_handler(event, context):
         # Notify new owner via email
         try:
             ses.send_email(
-                Source="raijyothikumar@gmail.com",
+                Source=SES_SENDER_EMAIL,
                 Destination={"ToAddresses": [new_owner_email]},
                 Message={
                     "Subject": {"Data": "You are now the Owner of a Cloud Guardian AI workspace"},

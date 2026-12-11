@@ -1,8 +1,8 @@
 from rbac_utils import require_role
 import json
-import boto3
+from shared.aws_clients import get_resource
 
-dynamodb = boto3.resource('dynamodb')
+dynamodb = get_resource('dynamodb')
 prediction_table = dynamodb.Table('cg_predictions')
 
 @require_role("VIEWER")
@@ -25,11 +25,11 @@ def lambda_handler(event, context):
             if event.get('queryStringParameters') else ''
         )
 
-        # Try to get latest prediction for this user from cg_predictions (PK: email)
+        # Try to get latest prediction for this user from cg_predictions (PK: recordId)
         item = {}
         if user_email:
             try:
-                res = prediction_table.get_item(Key={'email': user_email})
+                res = prediction_table.get_item(Key={'recordId': user_email})
                 item = res.get('Item', {})
             except Exception as e:
                 print("Prediction DB Error:", e)

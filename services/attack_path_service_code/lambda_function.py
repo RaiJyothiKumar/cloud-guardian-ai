@@ -3,8 +3,9 @@ import json
 import boto3
 from boto3.dynamodb.conditions import Key
 import uuid
+from shared.aws_clients import get_resource
 
-dynamodb = boto3.resource('dynamodb')
+dynamodb = get_resource('dynamodb')
 paths_table = dynamodb.Table('cg_attack_paths')
 
 def generate_fallback_paths(tenant_id):

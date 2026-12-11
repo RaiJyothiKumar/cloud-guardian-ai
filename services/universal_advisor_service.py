@@ -2,14 +2,13 @@
 """
 universal_advisor_service.py
 Module G.5.1 -- Universal Advisor Engine (5-Pillar Well-Architected Framework)
-Target AWS Account ID: 442255790179
 """
 
 import datetime
 import json
 import uuid
-import boto3
 from typing import Any, Dict, List, Optional
+from shared.aws_clients import get_resource, DEFAULT_TENANT_ID
 
 # Import Module F verification envelope helper
 try:
@@ -153,7 +152,7 @@ PILLAR_RULE_CATALOG = {
 
 def analyze_resource_for_findings(
     resource: Dict[str, Any],
-    tenant_id: str = "tenant-442255790179",
+    tenant_id: str = DEFAULT_TENANT_ID,
     pillar_filter: Optional[str] = None
 ) -> List[Dict[str, Any]]:
     """
@@ -197,7 +196,7 @@ def analyze_resource_for_findings(
 
 def get_dynamodb_findings_table(table_name: str = "cg_advisor_findings"):
     try:
-        dynamodb = boto3.resource("dynamodb", region_name="us-east-1")
+        dynamodb = get_resource("dynamodb")
         return dynamodb.Table(table_name)
     except Exception:
         return None
@@ -251,7 +250,7 @@ def deduplicate_and_persist_findings(
 
 def generate_advisor_findings(
     inventory_items: List[Dict[str, Any]],
-    tenant_id: str = "tenant-442255790179",
+    tenant_id: str = DEFAULT_TENANT_ID,
     pillar_filter: Optional[str] = None,
     in_memory_store: Optional[Dict[str, Dict[str, Any]]] = None
 ) -> Dict[str, Any]:

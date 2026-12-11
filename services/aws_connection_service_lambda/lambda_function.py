@@ -3,8 +3,9 @@ import boto3
 from datetime import datetime
 import os
 from rbac_utils import require_min_role, check_and_increment_quota, decrement_quota
+from shared.aws_clients import get_resource, get_client
 
-dynamodb = boto3.resource('dynamodb', region_name='us-east-1')
+dynamodb = get_resource('dynamodb')
 connections_table = dynamodb.Table('cg_aws_connections')
 
 def response(status_code, body):
@@ -70,7 +71,7 @@ def lambda_handler(event, context):
             return response(429, {"message": "Quota Exceeded", **quota_err})
 
         # Validate Role via STS
-        sts_client = boto3.client('sts', region_name='us-east-1')
+        sts_client = get_client('sts')
         status = "PENDING_VERIFICATION"
         error_msg = None
         try:

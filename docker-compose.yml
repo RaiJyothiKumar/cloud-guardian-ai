@@ -1,11 +1,44 @@
-version: '3.8'
-
 services:
+  floci:
+    image: floci/floci:latest
+    container_name: cloud-guardian-floci
+    ports:
+      - "4566:4566"
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: services/Dockerfile.backend
+    container_name: cloud-guardian-backend
+    ports:
+      - "8000:8000"
+    depends_on:
+      - floci
+    environment:
+      AWS_ENDPOINT_URL: http://floci:4566
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      JWT_SECRET: cloudguardian-local-dev-jwt-secret
+      SES_SENDER_EMAIL: noreply@cloudguardian.local
+      APP_BASE_URL: http://localhost:3000
+      DEFAULT_ADMIN_EMAIL: admin@cloudguardian.local
+      DEFAULT_ACCOUNT_ID: demo-account-001
+      DEFAULT_TENANT_ID: demo-org-001
+      DEFAULT_INSTANCE_ID: i-localdemo00000001
+      PYTHONPATH: /app/services
+    restart: unless-stopped
+
   frontend:
     build:
       context: .
       dockerfile: Dockerfile
-    ports:
-      - "8080:80"
+      args:
+        REACT_APP_API_BASE: http://localhost:8000
     container_name: cloud-guardian-ui
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
     restart: unless-stopped

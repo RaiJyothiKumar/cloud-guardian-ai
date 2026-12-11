@@ -1,0 +1,8 @@
+boto3
+PyJWT
+bcrypt
+pyotp
+fastapi
+uvicorn
+pytest
+requests

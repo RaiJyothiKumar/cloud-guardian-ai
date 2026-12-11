@@ -2,16 +2,24 @@ import json
 import boto3
 from datetime import datetime
 from decimal import Decimal
+from shared.aws_clients import (
+    get_client,
+    get_resource,
+    DEFAULT_INSTANCE_ID,
+    SNS_TOPIC_ARN,
+    DEFAULT_ADMIN_EMAIL,
+    DEFAULT_TENANT_ID,
+)
 
-ec2 = boto3.client("ec2")
-sns = boto3.client("sns")
-dynamodb = boto3.resource("dynamodb")
+ec2 = get_client("ec2")
+sns = get_client("sns")
+dynamodb = get_resource("dynamodb")
 
 alerts_table = dynamodb.Table("cg_alerts")
 
-INSTANCE_ID = "i-0663beb3fea2f8cd5"
+INSTANCE_ID = DEFAULT_INSTANCE_ID
 
-SNS_TOPIC = "arn:aws:sns:us-east-1:442255790179:cloud-alerts"
+SNS_TOPIC = SNS_TOPIC_ARN
 
 
 def response(code, body):
@@ -47,11 +55,11 @@ def lambda_handler(event, context):
 
         email = body.get(
             "email",
-            "kumar@gmail.com"
+            DEFAULT_ADMIN_EMAIL
         )
 
         authorizer = event.get("requestContext", {}).get("authorizer", {})
-        tenant_id = authorizer.get("tenantId", "8650a5b9-ff8b-4df4-b4a1-e664efbf3e4a")
+        tenant_id = authorizer.get("tenantId", DEFAULT_TENANT_ID)
 
         reason = body.get(
             "reason",
@@ -92,10 +100,11 @@ def lambda_handler(event, context):
         )
 
         # SEND SNS
-        sns.publish(
-            TopicArn=SNS_TOPIC,
-            Subject="🚨 Cloud Guardian Panic Stop",
-            Message=f"""
+        if SNS_TOPIC:
+            sns.publish(
+                TopicArn=SNS_TOPIC,
+                Subject="🚨 Cloud Guardian Panic Stop",
+                Message=f"""
 Cloud Guardian Panic Stop Triggered
 
 User:
@@ -110,7 +119,7 @@ Instance:
 Action:
 EC2 instance stopped immediately.
 """
-        )
+            )
 
         return response(200, {
             "message": "EC2 stopped successfully"
