@@ -2,7 +2,8 @@ import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, Bell, Server, Shield, ShieldCheck,
-  Settings, Users, GraduationCap, Sun, Moon, LogOut
+  Settings, Users, GraduationCap, Sun, Moon, LogOut,
+  Megaphone, AlertTriangle, X, Eye
 } from "lucide-react";
 import { API_BASE, isDemoModeActive } from "../config/api";
 
@@ -42,6 +43,9 @@ function MainLayout({ children, active, alertCount = 0 }) {
   const [userEmail, setUserEmail] = useState("");
   const [userRole, setUserRole] = useState("SUPEROWNER");
   const [userTenant, setUserTenant] = useState("default-org");
+  const [broadcast, setBroadcast] = useState(null);
+  const [broadcastDismissed, setBroadcastDismissed] = useState(false);
+  const [impersonatedBy, setImpersonatedBy] = useState("");
 
   useEffect(() => {
     const saved = localStorage.getItem("cg_theme");
@@ -54,12 +58,64 @@ function MainLayout({ children, active, alertCount = 0 }) {
       setUserEmail(user.email || "");
       setUserRole(user.role || localStorage.getItem("role") || "SUPEROWNER");
       setUserTenant(user.tenantId || localStorage.getItem("tenantId") || "default-org");
+      setImpersonatedBy(localStorage.getItem("cg_impersonated_by") || "");
     } catch (_) {
       setUserEmail("");
       setUserRole("SUPEROWNER");
       setUserTenant("default-org");
     }
+
+    const loadBroadcast = async () => {
+      try {
+        const token = localStorage.getItem("token");
+        if (!token) return;
+        const res = await fetch(`${API_BASE}/admin/broadcast`, {
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) return;
+        const raw = await res.json();
+        const data = typeof raw.body === "string" ? JSON.parse(raw.body) : raw.body || raw;
+        if (data?.active && data?.message) {
+          const dismissKey = `cg_broadcast_dismissed_${data.updatedAt || data.message}`;
+          if (sessionStorage.getItem(dismissKey) !== "1") {
+            setBroadcast(data);
+            setBroadcastDismissed(false);
+          }
+        } else {
+          setBroadcast(null);
+        }
+      } catch (_) {
+        // Non-blocking banner fetch
+      }
+    };
+    loadBroadcast();
   }, []);
+
+  const dismissBroadcast = () => {
+    if (broadcast) {
+      sessionStorage.setItem(`cg_broadcast_dismissed_${broadcast.updatedAt || broadcast.message}`, "1");
+    }
+    setBroadcastDismissed(true);
+  };
+
+  const exitImpersonation = () => {
+    try {
+      const raw = localStorage.getItem("cg_admin_restore");
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (saved.token) localStorage.setItem("token", saved.token);
+        if (saved.user) localStorage.setItem("cg_user", JSON.stringify(saved.user));
+        if (saved.tenantId) localStorage.setItem("tenantId", saved.tenantId);
+        if (saved.role) localStorage.setItem("role", saved.role);
+      }
+    } catch (_) {
+      // ignore parse failure
+    }
+    localStorage.removeItem("cg_admin_restore");
+    localStorage.removeItem("cg_impersonated_by");
+    setImpersonatedBy("");
+    navigate("/admin");
+  };
 
   const toggleTheme = () => {
     if (isLightMode) {
@@ -232,6 +288,111 @@ function MainLayout({ children, active, alertCount = 0 }) {
 
       {/* ── Main Content ───────────────────────────── */}
       <main className="main-content">
+        {impersonatedBy && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              padding: "10px 16px",
+              marginBottom: 16,
+              borderRadius: "var(--radius)",
+              background: "rgba(245, 158, 11, 0.14)",
+              border: "1px solid rgba(245, 158, 11, 0.35)",
+              color: "#fbbf24",
+              fontSize: 13,
+              fontWeight: 600,
+            }}
+          >
+            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <Eye size={15} />
+              Masked Support Session — viewing <strong>{userTenant}</strong> (initiated by {impersonatedBy})
+            </span>
+            <button
+              type="button"
+              onClick={exitImpersonation}
+              style={{
+                padding: "5px 12px",
+                borderRadius: 6,
+                background: "rgba(245, 158, 11, 0.22)",
+                border: "1px solid rgba(245, 158, 11, 0.45)",
+                color: "#fef3c7",
+                cursor: "pointer",
+                fontSize: 12,
+                fontWeight: 700,
+              }}
+            >
+              Exit Impersonation
+            </button>
+          </div>
+        )}
+
+        {broadcast?.active && !broadcastDismissed && (() => {
+          const sev = String(broadcast.severity || "INFO").toUpperCase();
+          const styleMap = {
+            CRITICAL: {
+              bg: "rgba(239, 68, 68, 0.14)",
+              border: "rgba(239, 68, 68, 0.4)",
+              color: "#fca5a5",
+            },
+            WARNING: {
+              bg: "rgba(245, 158, 11, 0.14)",
+              border: "rgba(245, 158, 11, 0.4)",
+              color: "#fcd34d",
+            },
+            INFO: {
+              bg: "rgba(59, 130, 246, 0.14)",
+              border: "rgba(59, 130, 246, 0.35)",
+              color: "#93c5fd",
+            },
+          };
+          const palette = styleMap[sev] || styleMap.INFO;
+          return (
+            <div
+              role="status"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                padding: "10px 16px",
+                marginBottom: 18,
+                borderRadius: "var(--radius)",
+                background: palette.bg,
+                border: `1px solid ${palette.border}`,
+                color: palette.color,
+                fontSize: 13,
+                fontWeight: 600,
+              }}
+            >
+              <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                {sev === "INFO" ? <Megaphone size={15} /> : <AlertTriangle size={15} />}
+                <span style={{ textTransform: "uppercase", fontSize: 11, fontWeight: 800, letterSpacing: "0.04em" }}>
+                  [{sev}]
+                </span>
+                <span>{broadcast.message}</span>
+              </span>
+              <button
+                type="button"
+                onClick={dismissBroadcast}
+                aria-label="Dismiss announcement"
+                style={{
+                  background: "transparent",
+                  border: "none",
+                  color: palette.color,
+                  cursor: "pointer",
+                  padding: 4,
+                  display: "flex",
+                  alignItems: "center",
+                }}
+              >
+                <X size={15} />
+              </button>
+            </div>
+          );
+        })()}
+
         {children}
       </main>
 

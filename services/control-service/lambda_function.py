@@ -1,14 +1,17 @@
 import json
-import boto3
 from datetime import datetime
 from decimal import Decimal
+from safety_floor import validate_action
 from shared.aws_clients import (
+    AWS_ENDPOINT_URL,
+    DEFAULT_ADMIN_EMAIL,
+    DEFAULT_INSTANCE_ID,
+    DEFAULT_TENANT_ID,
+    SNS_TOPIC_ARN,
     get_client,
     get_resource,
-    DEFAULT_INSTANCE_ID,
-    SNS_TOPIC_ARN,
-    DEFAULT_ADMIN_EMAIL,
-    DEFAULT_TENANT_ID,
+    json_default,
+    write_audit_event,
 )
 
 ec2 = get_client("ec2")
@@ -30,7 +33,7 @@ def response(code, body):
             "Content-Type": "application/json",
             "Access-Control-Allow-Origin": "*"
         },
-        "body": json.dumps(body)
+        "body": json.dumps(body, default=json_default)
     }
 
 
@@ -60,16 +63,46 @@ def lambda_handler(event, context):
 
         authorizer = event.get("requestContext", {}).get("authorizer", {})
         tenant_id = authorizer.get("tenantId", DEFAULT_TENANT_ID)
+        target_instance_id = body.get("instanceId") or INSTANCE_ID
+
+        resource_meta = body.get("resource") if isinstance(body.get("resource"), dict) else {
+            "resourceId": target_instance_id,
+            "resourceType": body.get("resourceType", "EC2_INSTANCE"),
+            "tags": body.get("tags") or {},
+            "hasCustomerData": bool(body.get("hasCustomerData", False)),
+        }
+        allowed, safety_reason = validate_action(resource_meta, "EC2_STOP")
+        if not allowed:
+            write_audit_event(
+                tenant_id=tenant_id,
+                user=email,
+                event_type="PANIC_STOP_BLOCKED",
+                resource_type=str(resource_meta.get("resourceType", "EC2_INSTANCE")),
+                resource_id=target_instance_id,
+                result="DENIED",
+                risk="HIGH",
+                extra={"reason": safety_reason},
+            )
+            return response(403, {
+                "message": safety_reason,
+                "error": safety_reason,
+                "blockedBy": "SAFETY_FLOOR",
+            })
 
         reason = body.get(
             "reason",
             "Manual panic stop triggered"
         )
 
-        # STOP EC2
-        ec2.stop_instances(
-            InstanceIds=[INSTANCE_ID]
-        )
+        # STOP EC2 (in local Floci sandbox, fall back cleanly if instance isn't present)
+        try:
+            ec2.stop_instances(
+                InstanceIds=[target_instance_id]
+            )
+        except Exception as ec2_exc:
+            if not AWS_ENDPOINT_URL:
+                raise ec2_exc
+            print(f"[control-service] Sandbox EC2 stop simulated for {target_instance_id}: {ec2_exc}")
 
         now_str = str(datetime.utcnow().isoformat() + "Z")
         alert_id = f"emergency-stop-{int(datetime.utcnow().timestamp())}"
@@ -92,7 +125,7 @@ def lambda_handler(event, context):
                 "action": "EC2 STOPPED",
                 "rootCause": reason,
                 "evidence": ["User initiated emergency panic stop from UI"],
-                "affectedResources": [INSTANCE_ID],
+                "affectedResources": [target_instance_id],
                 "confidence": Decimal("1.0"),
                 "source": "AWS_CONTROL",
                 "occurrences": 1
@@ -114,15 +147,27 @@ Reason:
 {reason}
 
 Instance:
-{INSTANCE_ID}
+{target_instance_id}
 
 Action:
 EC2 instance stopped immediately.
 """
             )
 
+        write_audit_event(
+            tenant_id=tenant_id,
+            user=email,
+            event_type="PANIC_STOP_EXECUTED",
+            resource_type="EC2_INSTANCE",
+            resource_id=target_instance_id,
+            result="SUCCESS",
+            risk="HIGH",
+            extra={"reason": reason},
+        )
+
         return response(200, {
-            "message": "EC2 stopped successfully"
+            "message": "EC2 stopped successfully",
+            "instanceId": target_instance_id,
         })
 
     except Exception as e:

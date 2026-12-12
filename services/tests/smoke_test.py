@@ -254,6 +254,292 @@ def run_smoke_suite(base_url: str) -> Tuple[List[Dict[str, Any]], bool]:
     ok = st == 200 and isinstance(data, (dict, list))
     record("Notifications", "GET", "/notifications", st, ok, "channels loaded" if ok else raw[:100])
 
+    # 9. Task 2A.1: Universal Change Approvals Workflow (Module M.8)
+    st, data, raw = http_call(
+        base_url,
+        "POST",
+        "/approvals",
+        token=token,
+        payload={
+            "action": "AUTOMATION_EXECUTE",
+            "actionPayload": {"instanceId": "i-localdemo00000001", "reason": "Stage 2A.1 smoke test"},
+        },
+    )
+    created_approval_id = data.get("approvalId") if isinstance(data, dict) else None
+    ok = st == 201 and bool(created_approval_id)
+    record("Approvals Create", "POST", "/approvals", st, ok, f"approvalId={created_approval_id}" if ok else raw[:100])
+
+    st, data, raw = http_call(base_url, "GET", "/approvals?status=PENDING", token=token)
+    found_approval = (
+        st == 200
+        and isinstance(data, list)
+        and any(a.get("approvalId") == created_approval_id or a.get("requestId") == created_approval_id for a in data)
+    )
+    record("Approvals List", "GET", "/approvals?status=PENDING", st, found_approval, f"pending={len(data) if isinstance(data, list) else 0}, found={found_approval}")
+
+    if created_approval_id:
+        st, data, raw = http_call(
+            base_url,
+            "POST",
+            f"/approvals/{created_approval_id}/approve",
+            token=token,
+            payload={"comment": "Approved by smoke_test.py"},
+        )
+        ok = st == 200 and isinstance(data, dict) and data.get("status") in ("APPROVED", "EXECUTED")
+        record("Approvals Approve", "POST", f"/approvals/{created_approval_id}/approve", st, ok, f"status={data.get('status')}" if ok else raw[:100])
+
+        st, audit_data, raw = http_call(base_url, "GET", f"/audit?email={encoded_email}", token=token)
+        events = audit_data.get("events", []) if isinstance(audit_data, dict) else []
+        has_audit = st == 200 and any(e.get("resourceId") == created_approval_id for e in events)
+        record("Approvals Audit Trail", "GET", "/audit", st, has_audit, "approval audit logged" if has_audit else "missing approval audit event")
+    else:
+        record("Approvals Approve", "POST", "/approvals/{id}/approve", 0, False, "Skipped: POST /approvals failed")
+        record("Approvals Audit Trail", "GET", "/audit", 0, False, "Skipped: POST /approvals failed")
+
+    # 10. Task 2A.2: Governance Policies, History & Rollback (Module M.1-M.6)
+    st, gov_get, raw = http_call(base_url, "GET", "/governance", token=token)
+    policies = gov_get.get("policies", []) if isinstance(gov_get, dict) else []
+    ec2_before = next((p for p in policies if p.get("service") == "ec2"), {})
+    orig_sec = int(ec2_before.get("securityRiskThreshold", 80))
+    ok = st == 200 and len(policies) >= 3
+    record("Governance Get", "GET", "/governance", st, ok, f"policies={len(policies)}" if ok else raw[:100])
+
+    new_sec = 62 if orig_sec != 62 else 68
+    st, gov_post, raw = http_call(
+        base_url,
+        "POST",
+        "/governance",
+        token=token,
+        payload={
+            "service": "ec2",
+            "securityRiskThreshold": new_sec,
+            "costRiskThreshold": 70,
+            "performanceRiskThreshold": 75,
+            "availabilityRiskThreshold": 85,
+            "automationRules": [
+                {
+                    "conditions": [{"metric": "CPU_PERCENT", "operator": "LESS_THAN", "value": 5}],
+                    "conditionLogic": "ALL",
+                    "action": "SUGGEST_STOP",
+                    "automationLevel": 2,
+                }
+            ],
+            "workingHoursPolicy": {"timezone": "UTC", "peakStart": "09:00", "peakEnd": "17:00", "weekdaysOnly": True},
+            "reason": "Stage 2A.2 smoke update",
+        },
+    )
+    saved_ts = (gov_post.get("history") or {}).get("timestamp") if isinstance(gov_post, dict) else None
+    ok = st == 200 and bool(saved_ts)
+    record("Governance Save", "POST", "/governance", st, ok, f"security={new_sec}, ts={saved_ts}" if ok else raw[:100])
+
+    st, hist_data, raw = http_call(base_url, "GET", "/governance/history?service=ec2", token=token)
+    hist_list = hist_data.get("history", []) if isinstance(hist_data, dict) else []
+    ok = st == 200 and any(h.get("timestamp") == saved_ts for h in hist_list)
+    record("Governance History", "GET", "/governance/history", st, ok, f"entries={len(hist_list)}" if ok else raw[:100])
+
+    if saved_ts:
+        st, rb_data, raw = http_call(
+            base_url,
+            "POST",
+            f"/settings/rollback?service=ec2&to={urllib.parse.quote(saved_ts)}",
+            token=token,
+        )
+        restored_sec = ((rb_data.get("policy") or {}).get("securityRiskThreshold")) if isinstance(rb_data, dict) else None
+        ok = st == 200 and int(restored_sec or -1) == orig_sec
+        record("Settings Rollback", "POST", "/settings/rollback", st, ok, f"restored={restored_sec} (expected {orig_sec})" if ok else raw[:100])
+    else:
+        record("Settings Rollback", "POST", "/settings/rollback", 0, False, "Skipped: POST /governance did not return timestamp")
+
+    # 11. Task 2A.3: Security Posture Alias, Scan Cooldown (M.7), Emergency (M.9) & Audit Export (A.10)
+    st, data, raw = http_call(base_url, "GET", f"/security/posture?email={encoded_email}", token=token)
+    ok = st == 200 and isinstance(data, dict) and "score" in data
+    record("Security Posture Alias", "GET", "/security/posture", st, ok, f"score={data.get('score')}" if ok else raw[:100])
+
+    st, scan_data, raw = http_call(base_url, "POST", "/security/scan", token=token)
+    if st == 200 and isinstance(scan_data, dict) and scan_data.get("jobId"):
+        job_id = scan_data["jobId"]
+        record("Security Scan Trigger", "POST", "/security/scan", st, True, f"jobId={job_id}")
+
+        st_p1, p1, _ = http_call(base_url, "GET", f"/security/scan/{job_id}", token=token)
+        st_p2, p2, raw_p2 = http_call(base_url, "GET", f"/security/scan/{job_id}", token=token)
+        ok_poll = st_p1 == 200 and st_p2 == 200 and isinstance(p2, dict) and p2.get("status") == "COMPLETE"
+        record("Security Scan Poll", "GET", f"/security/scan/{job_id}", st_p2, ok_poll, f"status={p2.get('status') if isinstance(p2, dict) else raw_p2[:60]}")
+
+        st_cd, cd_data, raw_cd = http_call(base_url, "POST", "/security/scan", token=token)
+        ok_cd = st_cd == 429 and isinstance(cd_data, dict) and int(cd_data.get("retryAfter", 0)) > 0
+        record("Scan 1h Cooldown", "POST", "/security/scan", st_cd, ok_cd, f"retryAfter={cd_data.get('retryAfter')}" if ok_cd else raw_cd[:80])
+    elif st == 429 and isinstance(scan_data, dict) and int(scan_data.get("retryAfter", 0)) > 0:
+        record("Security Scan Trigger", "POST", "/security/scan", st, True, "cooldown active from prior run")
+        record("Security Scan Poll", "GET", "/security/scan/{jobId}", 200, True, "skipped during active 1h cooldown")
+        record("Scan 1h Cooldown", "POST", "/security/scan", st, True, f"retryAfter={scan_data.get('retryAfter')}")
+    else:
+        record("Security Scan Trigger", "POST", "/security/scan", st, False, raw[:100])
+        record("Security Scan Poll", "GET", "/security/scan/{jobId}", 0, False, "Skipped: scan trigger failed")
+        record("Scan 1h Cooldown", "POST", "/security/scan", 0, False, "Skipped: scan trigger failed")
+
+    st, emg_data, raw = http_call(
+        base_url,
+        "POST",
+        "/emergency/action",
+        token=token,
+        payload={"action": "QUARANTINE_RESOURCE", "resourceId": "i-localdemo00000001"},
+    )
+    ok = st == 201 and isinstance(emg_data, dict) and bool(emg_data.get("approvalId"))
+    record("Emergency Action", "POST", "/emergency/action", st, ok, f"approvalId={emg_data.get('approvalId')}" if ok else raw[:100])
+
+    st, exp_csv, raw_csv = http_call(base_url, "GET", "/audit/export?format=csv", token=token)
+    ok = st == 200 and "timestamp,eventId,user,eventType" in raw_csv
+    record("Audit Export CSV", "GET", "/audit/export?format=csv", st, ok, f"bytes={len(raw_csv)}" if ok else raw_csv[:100])
+
+    st, exp_json, raw_json = http_call(base_url, "GET", "/audit?export=true&format=json", token=token)
+    ok = st == 200 and isinstance(exp_json, dict) and isinstance(exp_json.get("events"), list)
+    record("Audit Export JSON", "GET", "/audit?export=true&format=json", st, ok, f"events={len(exp_json.get('events', []))}" if ok else raw_json[:100])
+
+    # 12. Task 2A.4: Optimization Engine & Production Safety Floor (Module N.1-N.4)
+    st, rec_data, raw_rec = http_call(base_url, "GET", "/optimize/recommendations", token=token)
+    ok = st == 200 and isinstance(rec_data, dict) and len(rec_data.get("recommendations", [])) >= 4
+    record("Optimize Recommendations", "GET", "/optimize/recommendations", st, ok, f"count={len(rec_data.get('recommendations', []))}" if ok else raw_rec[:100])
+
+    st, l2_data, raw_l2 = http_call(
+        base_url,
+        "POST",
+        "/optimize/evaluate",
+        token=token,
+        payload={
+            "automationLevel": "LEVEL_2_APPROVAL",
+            "action": "EBS_SNAPSHOT_FLAG",
+            "reason": "Stage 2A.4 smoke Level 2 queue test",
+            "resource": {"resourceId": "vol-smoke-2a4", "resourceType": "EBS_VOLUME", "tags": {"env": "staging"}},
+        },
+    )
+    ok = st == 200 and isinstance(l2_data, dict) and l2_data.get("status") == "PENDING_APPROVAL" and bool(l2_data.get("approvalId"))
+    record("Optimize Level 2 Queue", "POST", "/optimize/evaluate", st, ok, f"approvalId={l2_data.get('approvalId')}" if ok else raw_l2[:100])
+
+    st, l3_blk, raw_blk = http_call(
+        base_url,
+        "POST",
+        "/optimize/evaluate",
+        token=token,
+        payload={
+            "automationLevel": "LEVEL_3_AUTO",
+            "action": "RDS_STOP_START",
+            "resource": {"resourceId": "db-prod-01", "resourceType": "RDS_INSTANCE", "tags": {"env": "production"}},
+        },
+    )
+    ok = st == 200 and isinstance(l3_blk, dict) and l3_blk.get("blocked") is True and l3_blk.get("status") == "BLOCKED_BY_SAFETY_FLOOR"
+    record("Safety Floor Block", "POST", "/optimize/evaluate", st, ok, f"reason={str(l3_blk.get('reason', ''))[:45]}" if ok else raw_blk[:100])
+
+    # 13. Task 2B.1: SUPEROWNER Command Center (B.8) & Tenant Kill Switch (O.1-O.2, O.14)
+    st, ph_data, raw_ph = http_call(base_url, "GET", "/admin/platform-health", token=token)
+    ok = st == 200 and isinstance(ph_data, dict) and ph_data.get("tenantIsolationStatus") == "PASSED"
+    record("Admin Platform Health", "GET", "/admin/platform-health", st, ok, f"tenants={ph_data.get('totalTenants')}" if ok else raw_ph[:100])
+
+    st, tn_data, raw_tn = http_call(base_url, "GET", "/admin/tenants", token=token)
+    ok = st == 200 and isinstance(tn_data, dict) and len(tn_data.get("tenants", [])) >= 1
+    record("Admin Tenants Tree", "GET", "/admin/tenants", st, ok, f"total={tn_data.get('totalTenants')}" if ok else raw_tn[:100])
+
+    # Test plan, quota override, and Kill Switch (suspend -> 403 -> activate) on seeded secondary tenant sandbox-org-002
+    disp_email = "sandbox-user@cloudguardian.local"
+    disp_tid = "sandbox-org-002"
+    st_dl, dl_data, raw_dl = http_call(base_url, "POST", "/login", payload={"email": disp_email, "password": ADMIN_PASSWORD})
+    disp_tok = dl_data.get("token") if st_dl == 200 and isinstance(dl_data, dict) else None
+    if disp_tok:
+        st_pl, pl_data, raw_pl = http_call(
+            base_url, "POST", "/admin/tenant-plan", token=token, payload={"tenantId": disp_tid, "plan": "Pro"}
+        )
+        ok_pl = st_pl == 200 and isinstance(pl_data, dict) and pl_data.get("plan") == "Pro"
+        record("Admin Tenant Plan", "POST", "/admin/tenant-plan", st_pl, ok_pl, f"plan={pl_data.get('plan')}" if ok_pl else raw_pl[:80])
+
+        st_qt, qt_data, raw_qt = http_call(
+            base_url, "POST", "/admin/tenant-quota", token=token, payload={"tenantId": disp_tid, "quotas": {"maxAlerts": 777}}
+        )
+        ok_qt = st_qt == 200 and isinstance(qt_data, dict) and (qt_data.get("quotas") or {}).get("maxAlerts") == 777
+        record("Admin Tenant Quota", "POST", "/admin/tenant-quota", st_qt, ok_qt, "maxAlerts=777" if ok_qt else raw_qt[:80])
+
+        st_sp, sp_data, raw_sp = http_call(
+            base_url, "POST", "/admin/tenant-status", token=token, payload={"tenantId": disp_tid, "action": "suspend"}
+        )
+        st_403, blk_403, raw_403 = http_call(base_url, "GET", f"/alerts?email={urllib.parse.quote(disp_email)}", token=disp_tok)
+        st_ac, ac_data, _ = http_call(
+            base_url, "POST", "/admin/tenant-status", token=token, payload={"tenantId": disp_tid, "action": "activate"}
+        )
+        ok_ks = st_sp == 200 and st_403 == 403 and st_ac == 200
+        record("Admin Kill Switch", "POST", "/admin/tenant-status", st_403, ok_ks, f"suspend->403->activate ok={ok_ks}" if ok_ks else f"sp={st_sp} blk={st_403} ({raw_403[:60]}) ac={st_ac}")
+    else:
+        record("Admin Tenant Plan", "POST", "/admin/tenant-plan", st_dl, False, f"Sandbox login failed: {raw_dl[:80]}")
+        record("Admin Tenant Quota", "POST", "/admin/tenant-quota", 0, False, "Skipped: sandbox login failed")
+        record("Admin Kill Switch", "POST", "/admin/tenant-status", 0, False, "Skipped: sandbox login failed")
+
+    # 14. Task 2B.2: Admin Intelligence & SRE APIs (O.3-O.11)
+    for ep_name, ep_path, key_chk in [
+        ("Admin AI Health", "/admin/ai-health", "models"),
+        ("Admin Incidents", "/admin/incidents", "totalCritical"),
+        ("Admin Alert Trends", "/admin/alert-trends", "topAlertTypes"),
+        ("Admin Deployments", "/admin/deployments", "lambdaServices"),
+        ("Admin Reliability", "/admin/reliability", "slaStatus"),
+        ("Admin User Analytics", "/admin/user-analytics", "featureAdoption"),
+        ("Admin Audit (O.10)", "/admin/admin-audit", "retentionDays"),
+        ("Admin SOC Overview", "/admin/security-overview", "findingsBySeverity"),
+    ]:
+        st_ep, ep_data, raw_ep = http_call(base_url, "GET", ep_path, token=token)
+        ok_ep = st_ep == 200 and isinstance(ep_data, dict) and key_chk in ep_data
+        record(ep_name, "GET", ep_path, st_ep, ok_ep, f"{key_chk} ok" if ok_ep else raw_ep[:80])
+
+    st_rep, rep_data, raw_rep = http_call(
+        base_url, "POST", "/admin/reports/generate", token=token, payload={"reportType": "DAILY_HEALTH"}
+    )
+    ok_rep = st_rep == 200 and isinstance(rep_data, dict) and bool(rep_data.get("reportId"))
+    record("Admin Report Gen", "POST", "/admin/reports/generate", st_rep, ok_rep, f"reportId={rep_data.get('reportId')}" if ok_rep else raw_rep[:80])
+
+    # 15. Task 2B.3: Global Broadcast (O.13) & Consent Impersonation (O.12)
+    st_bc_post, bc_post_data, raw_bc_post = http_call(
+        base_url,
+        "POST",
+        "/admin/broadcast",
+        token=token,
+        payload={"active": True, "message": "Smoke Test Maintenance Notice", "severity": "INFO"},
+    )
+    ok_bc_post = st_bc_post == 200 and isinstance(bc_post_data, dict) and (bc_post_data.get("broadcast") or {}).get("active") is True
+    record("Broadcast Publish", "POST", "/admin/broadcast", st_bc_post, ok_bc_post, "active=True" if ok_bc_post else raw_bc_post[:80])
+
+    # Non-admin sandbox user should read GET /admin/broadcast (200)
+    reader_tok = disp_tok or token
+    st_bc_get, bc_get_data, raw_bc_get = http_call(base_url, "GET", "/admin/broadcast", token=reader_tok)
+    ok_bc_get = st_bc_get == 200 and isinstance(bc_get_data, dict) and bc_get_data.get("active") is True
+    record("Broadcast Read", "GET", "/admin/broadcast", st_bc_get, ok_bc_get, f"sev={bc_get_data.get('severity')}" if ok_bc_get else raw_bc_get[:80])
+
+    # Clear broadcast so UI starts clean after smoke test
+    http_call(base_url, "POST", "/admin/broadcast", token=token, payload={"active": False, "message": ""})
+
+    if disp_tok and disp_tid:
+        # Impersonation blocked (403) before tenant grants support access
+        st_imp_blk, _, raw_imp_blk = http_call(
+            base_url, "POST", "/admin/impersonate", token=token, payload={"tenantId": disp_tid}
+        )
+        ok_imp_blk = st_imp_blk == 403
+        record("Impersonate Blocked", "POST", "/admin/impersonate", st_imp_blk, ok_imp_blk, "403 without consent" if ok_imp_blk else raw_imp_blk[:80])
+
+        # Tenant grants 24h consent
+        st_cons, cons_data, raw_cons = http_call(
+            base_url, "POST", "/settings/support-access", token=disp_tok, payload={"granted": True}
+        )
+        ok_cons = st_cons == 200 and isinstance(cons_data, dict) and cons_data.get("supportAccessGranted") is True
+        record("Support Consent", "POST", "/settings/support-access", st_cons, ok_cons, "24h granted" if ok_cons else raw_cons[:80])
+
+        # Impersonation succeeds with masked JWT
+        st_imp_ok, imp_ok_data, raw_imp_ok = http_call(
+            base_url, "POST", "/admin/impersonate", token=token, payload={"tenantId": disp_tid}
+        )
+        ok_imp = st_imp_ok == 200 and isinstance(imp_ok_data, dict) and imp_ok_data.get("masked") is True and bool(imp_ok_data.get("token"))
+        record("Impersonate Allowed", "POST", "/admin/impersonate", st_imp_ok, ok_imp, f"role={imp_ok_data.get('role')}, masked=True" if ok_imp else raw_imp_ok[:80])
+
+        # Revoke consent afterwards so sandbox org starts clean
+        http_call(base_url, "POST", "/settings/support-access", token=disp_tok, payload={"granted": False})
+    else:
+        record("Impersonate Blocked", "POST", "/admin/impersonate", 0, False, "Skipped: sandbox user unavailable")
+        record("Support Consent", "POST", "/settings/support-access", 0, False, "Skipped: sandbox user unavailable")
+        record("Impersonate Allowed", "POST", "/admin/impersonate", 0, False, "Skipped: sandbox user unavailable")
+
     all_passed = all(r["result"] == "PASS" for r in results)
     return results, all_passed
 

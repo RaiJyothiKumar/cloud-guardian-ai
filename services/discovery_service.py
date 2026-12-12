@@ -5,10 +5,13 @@ Module G.1 -- Universal Asset Inventory & Discovery Service
 """
 
 import datetime
+import json
 import uuid
+from decimal import Decimal
 from typing import Any, Dict, List, Optional
 from botocore.exceptions import BotoCoreError, ClientError
-from shared.aws_clients import get_client, get_resource, DEFAULT_ACCOUNT_ID, AWS_REGION
+from rbac_utils import require_role
+from shared.aws_clients import get_client, get_resource, DEFAULT_ACCOUNT_ID, DEFAULT_TENANT_ID, AWS_REGION, json_default
 
 # Import Module F verification envelope helper
 try:
@@ -97,7 +100,7 @@ def discover_aws_resources(
             pass
 
         # 2. Lambda Discovery
-        lambda_client = boto3.client("lambda", region_name=region)
+        lambda_client = get_client("lambda", region_name=region)
         try:
             funcs = lambda_client.list_functions().get("Functions", [])
             for fn in funcs:
@@ -120,7 +123,7 @@ def discover_aws_resources(
             pass
 
         # 3. S3 Discovery (Global service)
-        s3_client = boto3.client("s3")
+        s3_client = get_client("s3")
         try:
             buckets = s3_client.list_buckets().get("Buckets", [])
             for b in buckets:
@@ -142,7 +145,7 @@ def discover_aws_resources(
             pass
 
         # 4. IAM Discovery (Global service - Roles)
-        iam_client = boto3.client("iam")
+        iam_client = get_client("iam")
         try:
             roles = iam_client.list_roles().get("Roles", [])
             for r in roles:
@@ -167,7 +170,7 @@ def discover_aws_resources(
             pass
 
         # 5. DynamoDB Discovery
-        ddb_client = boto3.client("dynamodb", region_name=region)
+        ddb_client = get_client("dynamodb", region_name=region)
         try:
             tables = ddb_client.list_tables().get("TableNames", [])
             for t_name in tables:
@@ -188,7 +191,7 @@ def discover_aws_resources(
             pass
 
         # 6. RDS Discovery
-        rds_client = boto3.client("rds", region_name=region)
+        rds_client = get_client("rds", region_name=region)
         try:
             db_instances = rds_client.describe_db_instances().get("DBInstances", [])
             for db in db_instances:
@@ -318,3 +321,45 @@ def write_inventory_to_dynamodb(
     except Exception as e:
         # Fallback for local/offline verification without failing schema contract
         return {"written_count": len(resources), "status": "SIMULATED_SUCCESS", "error": str(e)}
+
+
+def _to_dynamo_safe(obj):
+    if isinstance(obj, float):
+        return Decimal(str(obj))
+    if isinstance(obj, dict):
+        return {k: _to_dynamo_safe(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_to_dynamo_safe(v) for v in obj]
+    return obj
+
+
+@require_role("VIEWER")
+def lambda_handler(event, context):
+    """AWS Lambda proxy entrypoint for GET /discovery."""
+    if str(event.get("httpMethod", "GET")).upper() == "OPTIONS":
+        return {
+            "statusCode": 200,
+            "headers": {
+                "Access-Control-Allow-Origin": "*",
+                "Access-Control-Allow-Headers": "*",
+                "Access-Control-Allow-Methods": "OPTIONS,GET,POST",
+            },
+            "body": "",
+        }
+    claims = event.get("requestContext", {}).get("authorizer", {})
+    tenant_id = claims.get("tenantId", DEFAULT_TENANT_ID)
+    params = event.get("queryStringParameters") or {}
+    account_id = params.get("accountId", DEFAULT_ACCOUNT_ID)
+    region = params.get("region", AWS_REGION)
+
+    envelope = discover_aws_resources(account_id=account_id, region=region, tenant_id=tenant_id)
+    if str(params.get("persist", "")).lower() == "true":
+        safe_env = dict(envelope)
+        safe_env["value"] = _to_dynamo_safe(envelope.get("value", []))
+        write_inventory_to_dynamodb(safe_env)
+
+    return {
+        "statusCode": 200,
+        "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
+        "body": json.dumps(envelope, default=json_default),
+    }

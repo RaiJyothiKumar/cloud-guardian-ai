@@ -115,24 +115,32 @@ let demoApiKeys = [
 
 let demoApprovals = [
   {
+    approvalId: "REQ-401",
     requestId: "REQ-401",
+    tenantId: DEMO_TENANT_ID,
     action: "AUTO_STOP_PRODUCTION_EC2",
     status: "PENDING",
     requestedBy: "secops-engineer@cloudguardian.ai",
     requestedByRole: "ENGINEER",
     createdAt: hoursAgoIso(2),
+    expiresAt: new Date(Date.now() + 46 * 3600000).toISOString(),
+    approversRequired: ["ADMIN", "OWNER"],
     actionPayload: { instanceId: "i-0c9e8d7a6b5f4e3d2", region: "us-east-1", reason: "Sustained CPU anomaly > 94%" },
     approvals: []
   },
   {
+    approvalId: "REQ-398",
     requestId: "REQ-398",
+    tenantId: DEMO_TENANT_ID,
     action: "ROTATE_KMS_KEY_POLICY",
     status: "EXECUTED",
     requestedBy: "admin@cloudguardian.ai",
     requestedByRole: "ADMIN",
     createdAt: hoursAgoIso(36),
+    expiresAt: new Date(Date.now() + 12 * 3600000).toISOString(),
+    approversRequired: ["ADMIN", "OWNER"],
     actionPayload: { keyAlias: "alias/cloudguardian-data-key", enforceExternalId: true },
-    approvals: [{ approvedBy: DEMO_USER_EMAIL }]
+    approvals: [{ approvedBy: DEMO_USER_EMAIL, decision: "APPROVED" }]
   }
 ];
 
@@ -193,6 +201,18 @@ let demoGovernancePolicies = [
   {
     service: "_notifications",
     preferences: { digestMode: "IMMEDIATE", includeLowRisk: false }
+  }
+];
+
+let demoPolicyHistory = [
+  {
+    timestampService: `${hoursAgoIso(24)}#ec2`,
+    timestamp: hoursAgoIso(24),
+    service: "ec2",
+    previousValue: { ...demoGovernancePolicies[0] },
+    newValue: { ...demoGovernancePolicies[0] },
+    changedBy: DEMO_USER_EMAIL,
+    reason: "Initial baseline EC2 governance policy"
   }
 ];
 
@@ -601,19 +621,19 @@ export async function handleDemoRequest(url, options = {}) {
       ]
     });
   }
-  if (pathname.endsWith("/audit")) {
+  if (pathname.endsWith("/audit") || pathname.endsWith("/audit/export")) {
     const events = [
-      { eventId: "evt-101", timestamp: hoursAgoIso(1), eventType: "AWS_CONNECTION_VERIFIED", user: DEMO_USER_EMAIL, resourceType: "IAM_ROLE", resourceId: DEFAULT_ACCOUNT_ID, sourceIP: "198.51.100.42", result: "SUCCESS" },
-      { eventId: "evt-102", timestamp: hoursAgoIso(3), eventType: "SECURITY_POSTURE_SCAN", user: "system-scheduler", resourceType: "EC2_FLEET", resourceId: "us-east-1", sourceIP: "10.0.12.4", result: "SUCCESS" },
-      { eventId: "evt-103", timestamp: hoursAgoIso(6), eventType: "UNAUTHORIZED_SSH_ATTEMPT", user: "external-actor", resourceType: "SECURITY_GROUP", resourceId: "sg-0a41f92c88b1e2", sourceIP: "185.220.101.4", result: "FAILURE" },
-      { eventId: "evt-104", timestamp: hoursAgoIso(48), eventType: "POLICY_ROLLBACK_CHECKPOINT", user: DEMO_USER_EMAIL, resourceType: "GOVERNANCE", resourceId: "ec2-policy", sourceIP: "198.51.100.42", result: "SUCCESS" }
+      { eventId: "evt-101", timestamp: hoursAgoIso(1), eventType: "AWS_CONNECTION_VERIFIED", user: DEMO_USER_EMAIL, resourceType: "IAM_ROLE", resourceId: DEFAULT_ACCOUNT_ID, sourceIP: "198.51.100.42", region: "us-east-1", result: "SUCCESS", risk: "LOW" },
+      { eventId: "evt-102", timestamp: hoursAgoIso(3), eventType: "SECURITY_POSTURE_SCAN", user: "system-scheduler", resourceType: "EC2_FLEET", resourceId: "us-east-1", sourceIP: "10.0.12.4", region: "us-east-1", result: "SUCCESS", risk: "LOW" },
+      { eventId: "evt-103", timestamp: hoursAgoIso(6), eventType: "UNAUTHORIZED_SSH_ATTEMPT", user: "external-actor", resourceType: "SECURITY_GROUP", resourceId: "sg-0a41f92c88b1e2", sourceIP: "185.220.101.4", region: "us-east-1", result: "FAILURE", risk: "HIGH" },
+      { eventId: "evt-104", timestamp: hoursAgoIso(48), eventType: "POLICY_ROLLBACK_CHECKPOINT", user: DEMO_USER_EMAIL, resourceType: "GOVERNANCE", resourceId: "ec2-policy", sourceIP: "198.51.100.42", region: "us-east-1", result: "SUCCESS", risk: "MEDIUM" }
     ];
-    if (searchParams.get("export") === "true") {
+    if (pathname.endsWith("/audit/export") || searchParams.get("export") === "true") {
       const fmt = searchParams.get("format") || "csv";
       if (fmt === "json") {
-        return new Response(JSON.stringify(events, null, 2), { status: 200, headers: { "Content-Type": "application/json" } });
+        return new Response(JSON.stringify({ events }, null, 2), { status: 200, headers: { "Content-Type": "application/json" } });
       }
-      const csv = ["timestamp,eventType,resourceId,sourceIP,result", ...events.map((e) => `${e.timestamp},${e.eventType},${e.resourceId},${e.sourceIP},${e.result}`)].join("\n");
+      const csv = ["timestamp,eventId,user,eventType,resourceType,resourceId,sourceIP,region,result,risk", ...events.map((e) => `${e.timestamp},${e.eventId},${e.user},${e.eventType},${e.resourceType},${e.resourceId},${e.sourceIP},${e.region},${e.result},${e.risk}`)].join("\n");
       return new Response(csv, { status: 200, headers: { "Content-Type": "text/csv" } });
     }
     return jsonResponse({ events });
@@ -646,15 +666,51 @@ export async function handleDemoRequest(url, options = {}) {
     const parts = pathname.split("/");
     const action = parts[parts.length - 1];
     const reqId = parts[parts.length - 2];
+    const nextStatus = action === "approve" ? "EXECUTED" : "REJECTED";
     demoApprovals = demoApprovals.map((a) =>
-      a.requestId === reqId
-        ? { ...a, status: action === "approve" ? "EXECUTED" : "REJECTED", approvals: [{ approvedBy: DEMO_USER_EMAIL }] }
+      a.requestId === reqId || a.approvalId === reqId
+        ? {
+            ...a,
+            status: nextStatus,
+            approvals: [
+              ...(a.approvals || []),
+              {
+                approvedBy: DEMO_USER_EMAIL,
+                approvedAt: new Date().toISOString(),
+                decision: action === "approve" ? "APPROVED" : "REJECTED",
+                comment: body.comment || `Action ${action}d in Demo Mode`
+              }
+            ]
+          }
         : a
     );
-    return jsonResponse({ message: `Approval ${action}d.` });
+    return jsonResponse({ message: `Approval ${action}d.`, approvalId: reqId, requestId: reqId, status: nextStatus });
   }
   if (pathname.endsWith("/approvals")) {
-    return jsonResponse(demoApprovals);
+    if (method === "POST") {
+      const reqId = `REQ-${Math.floor(500 + Math.random() * 499)}`;
+      const createdTs = nowIso();
+      const expIso = new Date(Date.now() + 48 * 3600000).toISOString();
+      const item = {
+        approvalId: reqId,
+        requestId: reqId,
+        tenantId: DEMO_TENANT_ID,
+        action: body.action || "AUTOMATION_EXECUTE",
+        status: "PENDING",
+        requestedBy: DEMO_USER_EMAIL,
+        requestedByRole: "SUPEROWNER",
+        createdAt: createdTs,
+        expiresAt: expIso,
+        approversRequired: body.approversRequired || ["ADMIN", "OWNER"],
+        actionPayload: body.actionPayload || {},
+        approvals: []
+      };
+      demoApprovals = [item, ...demoApprovals];
+      return jsonResponse({ message: "Approval request created", approvalId: reqId, requestId: reqId, status: "PENDING", expiresAt: expIso }, 201);
+    }
+    const statusFilter = (searchParams.get("status") || "ALL").toUpperCase();
+    const list = statusFilter === "ALL" ? demoApprovals : demoApprovals.filter((a) => a.status === statusFilter);
+    return jsonResponse(list);
   }
 
   // ── Settings / Team / MFA / Connections / Governance / Notifications ──
@@ -669,7 +725,70 @@ export async function handleDemoRequest(url, options = {}) {
       return jsonResponse({ message: "Demo settings saved.", settings: demoSettings });
     }
   }
-  if (pathname.endsWith("/stop") || pathname.endsWith("/emergency/action") || pathname.endsWith("/transfer-ownership")) {
+  if (pathname.endsWith("/emergency/action") && method === "POST") {
+    const reqId = `EMG-${Math.floor(500 + Math.random() * 499)}`;
+    const createdTs = nowIso();
+    const expIso = new Date(Date.now() + 48 * 3600000).toISOString();
+    demoApprovals = [
+      {
+        approvalId: reqId,
+        requestId: reqId,
+        tenantId: DEMO_TENANT_ID,
+        action: "EMERGENCY_ACTION",
+        status: "PENDING",
+        requestedBy: DEMO_USER_EMAIL,
+        requestedByRole: "SUPEROWNER",
+        createdAt: createdTs,
+        expiresAt: expIso,
+        approversRequired: ["ADMIN", "OWNER"],
+        actionPayload: { emergencyAction: body.action || "QUARANTINE_RESOURCE", resourceId: body.resourceId || "demo-resource" },
+        approvals: []
+      },
+      ...demoApprovals
+    ];
+    return jsonResponse({ message: "Emergency approval request queued.", approvalId: reqId, requestId: reqId, status: "PENDING" }, 201);
+  }
+  if (pathname.endsWith("/optimize/recommendations") && method === "GET") {
+    return jsonResponse({
+      count: 3,
+      recommendations: [
+        { recommendationId: "rec-ec2-stop-01", action: "EC2_STOP", resourceId: "i-0c9e8d7a6b5f4e3d2", resourceType: "EC2_INSTANCE", tags: { env: "staging" }, estimatedMonthlySavings: 42.5, recommendedLevel: "LEVEL_2_APPROVAL", safeForLevel3: true, reason: "Idle compute (<5% CPU over 168h)" },
+        { recommendationId: "rec-ebs-snap-02", action: "EBS_SNAPSHOT_FLAG", resourceId: "vol-0demo000unattached", resourceType: "EBS_VOLUME", tags: { env: "dev" }, estimatedMonthlySavings: 14.0, recommendedLevel: "LEVEL_2_APPROVAL", safeForLevel3: true, reason: "Unattached EBS volume > 14 days" },
+        { recommendationId: "rec-rds-stop-03", action: "RDS_STOP_START", resourceId: "cg-tenant-db", resourceType: "RDS_INSTANCE", tags: { env: "production" }, estimatedMonthlySavings: 68.0, recommendedLevel: "LEVEL_2_APPROVAL", safeForLevel3: false, reason: "RDS protected by Safety Floor for Level 3" }
+      ]
+    });
+  }
+  if (pathname.endsWith("/optimize/evaluate") && method === "POST") {
+    const resObj = body.resource || body;
+    const tags = resObj.tags || {};
+    const envTag = String(tags.env || tags.Environment || "").toLowerCase();
+    const rType = String(resObj.resourceType || "").toUpperCase();
+    const level = String(body.automationLevel || "LEVEL_2_APPROVAL").toUpperCase();
+    const isProtected = envTag === "prod" || envTag === "production" || ["RDS_CLUSTER", "RDS_INSTANCE", "DYNAMODB_TABLE", "S3_BUCKET"].includes(rType) || String(tags.protected || "").toLowerCase() === "true" || resObj.hasCustomerData === true;
+    if (level === "LEVEL_3_AUTO" && isProtected) {
+      return jsonResponse({
+        evaluatedCount: 1, executedCount: 0, queuedCount: 0, blockedCount: 1,
+        blocked: true, status: "BLOCKED_BY_SAFETY_FLOOR",
+        reason: "Blocked by Safety Floor: production/database/protected resources cannot auto-execute",
+        results: [{ resourceId: resObj.resourceId || "unknown", status: "BLOCKED_BY_SAFETY_FLOOR", executed: false, blocked: true }]
+      });
+    }
+    if (level === "LEVEL_2_APPROVAL") {
+      const optId = `OPT-${Math.floor(500 + Math.random() * 499)}`;
+      demoApprovals = [{
+        approvalId: optId, requestId: optId, tenantId: DEMO_TENANT_ID,
+        action: "AUTOMATION_EXECUTE", status: "PENDING", requestedBy: DEMO_USER_EMAIL,
+        requestedByRole: "SUPEROWNER", createdAt: nowIso(),
+        expiresAt: new Date(Date.now() + 48 * 3600000).toISOString(),
+        approversRequired: ["ADMIN", "OWNER"],
+        actionPayload: { optimizationAction: body.action || "EC2_STOP", resourceId: resObj.resourceId || "demo-res" },
+        approvals: []
+      }, ...demoApprovals];
+      return jsonResponse({ evaluatedCount: 1, executedCount: 0, queuedCount: 1, blockedCount: 0, blocked: false, status: "PENDING_APPROVAL", approvalId: optId, results: [{ approvalId: optId, status: "PENDING_APPROVAL" }] });
+    }
+    return jsonResponse({ evaluatedCount: 1, executedCount: 1, queuedCount: 0, blockedCount: 0, blocked: false, status: "EXECUTED", results: [{ status: "EXECUTED", executed: true }] });
+  }
+  if (pathname.endsWith("/stop") || pathname.endsWith("/transfer-ownership")) {
     return jsonResponse({ message: "Action simulated safely in Demo Mode." });
   }
   if (pathname.endsWith("/team")) {
@@ -692,22 +811,51 @@ export async function handleDemoRequest(url, options = {}) {
     return jsonResponse({ message: "MFA state updated in Demo Mode." });
   }
   if (pathname.endsWith("/governance/history")) {
-    return jsonResponse({
-      history: [
-        { timestampService: `${hoursAgoIso(24)}#ec2`, timestamp: hoursAgoIso(24), changedBy: DEMO_USER_EMAIL, reason: "Adjusted idle CPU threshold to 5%" }
-      ]
-    });
+    const svc = (searchParams.get("service") || "").toLowerCase();
+    const filtered = svc ? demoPolicyHistory.filter((h) => (h.service || "ec2").toLowerCase() === svc) : demoPolicyHistory;
+    return jsonResponse({ history: filtered });
   }
-  if (pathname.endsWith("/governance/rollback")) {
-    return jsonResponse({ message: "Governance policy rolled back." });
+  if (pathname.endsWith("/governance/rollback") || pathname.endsWith("/settings/rollback")) {
+    const svc = (searchParams.get("service") || body.service || "ec2").toLowerCase();
+    const targetTs = String(searchParams.get("to") || body.to || "").split("#")[0];
+    const snap = demoPolicyHistory.find((h) => (h.service || "").toLowerCase() === svc && h.timestamp === targetTs);
+    if (!snap) {
+      return jsonResponse({ message: "Policy snapshot not found" }, 404);
+    }
+    const restored = { ...(snap.previousValue || snap.newValue), service: svc };
+    const idx = demoGovernancePolicies.findIndex((p) => p.service === svc);
+    if (idx >= 0) demoGovernancePolicies[idx] = restored;
+    else demoGovernancePolicies.push(restored);
+    const ts = nowIso();
+    demoPolicyHistory = [
+      { timestampService: `${ts}#${svc}`, timestamp: ts, service: svc, previousValue: restored, newValue: restored, changedBy: DEMO_USER_EMAIL, reason: `Rollback to snapshot ${targetTs}` },
+      ...demoPolicyHistory
+    ];
+    return jsonResponse({ message: "Governance policy rolled back.", policy: restored });
   }
   if (pathname.endsWith("/governance")) {
     if (method === "GET") return jsonResponse({ policies: demoGovernancePolicies });
     if (method === "POST") {
-      const idx = demoGovernancePolicies.findIndex((p) => p.service === body.service);
-      if (idx >= 0) demoGovernancePolicies[idx] = { ...demoGovernancePolicies[idx], ...body };
-      else demoGovernancePolicies.push(body);
-      return jsonResponse({ message: "Governance policy saved." });
+      const svc = (body.service || "ec2").toLowerCase();
+      const idx = demoGovernancePolicies.findIndex((p) => p.service === svc);
+      const previousValue = idx >= 0 ? { ...demoGovernancePolicies[idx] } : { service: svc };
+      const updatedPolicy = idx >= 0 ? { ...demoGovernancePolicies[idx], ...body, service: svc } : { ...body, service: svc };
+      if (idx >= 0) demoGovernancePolicies[idx] = updatedPolicy;
+      else demoGovernancePolicies.push(updatedPolicy);
+      const ts = nowIso();
+      demoPolicyHistory = [
+        {
+          timestampService: `${ts}#${svc}`,
+          timestamp: ts,
+          service: svc,
+          previousValue,
+          newValue: updatedPolicy,
+          changedBy: DEMO_USER_EMAIL,
+          reason: body.reason || `Updated ${svc.toUpperCase()} governance policy`
+        },
+        ...demoPolicyHistory
+      ];
+      return jsonResponse({ message: "Governance policy saved.", policy: updatedPolicy });
     }
   }
   if (pathname.endsWith("/notifications")) {
@@ -754,6 +902,219 @@ export async function handleDemoRequest(url, options = {}) {
       localStorage.setItem("cg_aws_connections_list", JSON.stringify(updated));
       return jsonResponse({ message: "Connection removed successfully." });
     }
+  }
+
+  // ── Settings Support Access Consent (O.12) ─────────────────
+  if (pathname.endsWith("/settings/support-access")) {
+    const saved = JSON.parse(localStorage.getItem("cg_demo_support_access") || '{"supportAccessGranted":false,"supportAccessExpiresAt":"","supportAccessGrantedBy":""}');
+    if (method === "POST") {
+      const body = parseBody(options);
+      const granted = Boolean(body.granted);
+      const next = {
+        tenantId: DEMO_TENANT_ID,
+        supportAccessGranted: granted,
+        supportAccessExpiresAt: granted ? new Date(Date.now() + 24 * 3600 * 1000).toISOString() : "",
+        supportAccessGrantedBy: granted ? DEMO_USER_EMAIL : "",
+      };
+      localStorage.setItem("cg_demo_support_access", JSON.stringify(next));
+      return jsonResponse({ message: granted ? "24-hour Support Access consent granted." : "Support Access consent revoked.", ...next });
+    }
+    return jsonResponse({ tenantId: DEMO_TENANT_ID, ...saved });
+  }
+
+  // ── SaaS Admin Control Plane (B.8, O.1-O.14) ───────────────
+  if (pathname.endsWith("/admin/broadcast")) {
+    const current = JSON.parse(localStorage.getItem("cg_demo_broadcast") || '{"active":false,"message":"","severity":"INFO","author":"demo@cloudguardian.ai","updatedAt":""}');
+    if (method === "POST") {
+      const body = parseBody(options);
+      const msg = String(body.message || "").trim();
+      const next = {
+        active: Boolean(body.active) && Boolean(msg),
+        message: msg,
+        severity: String(body.severity || "INFO").toUpperCase(),
+        author: DEMO_USER_EMAIL,
+        updatedAt: nowIso(),
+      };
+      localStorage.setItem("cg_demo_broadcast", JSON.stringify(next));
+      return jsonResponse({ message: "Global broadcast updated", broadcast: next });
+    }
+    return jsonResponse(current);
+  }
+
+  if (pathname.endsWith("/admin/impersonate") && method === "POST") {
+    const body = parseBody(options);
+    const consent = JSON.parse(localStorage.getItem("cg_demo_support_access") || "{}");
+    const valid = Boolean(consent.supportAccessGranted) && consent.supportAccessExpiresAt && new Date(consent.supportAccessExpiresAt) > new Date();
+    if (!valid) {
+      return jsonResponse({ message: "Support access consent is not active or has expired for this tenant (O.12)." }, 403);
+    }
+    const tid = body.tenantId || DEMO_TENANT_ID;
+    return jsonResponse({
+      token: buildDemoJwt("viewer@demo-org.ai", "VIEWER", tid),
+      tenantId: tid,
+      email: "viewer@demo-org.ai",
+      role: "VIEWER",
+      impersonation: true,
+      impersonatedBy: DEMO_USER_EMAIL,
+      masked: true,
+      expiresAt: new Date(Date.now() + 3600 * 1000).toISOString(),
+    });
+  }
+
+  if (pathname.endsWith("/admin/tenants")) {
+    const savedTenants = JSON.parse(
+      localStorage.getItem("cg_demo_tenants") ||
+        JSON.stringify([
+          {
+            tenantId: DEMO_TENANT_ID,
+            name: "Cloud Guardian Demo Org",
+            plan: "Enterprise",
+            status: "ACTIVE",
+            awsConnectedAccounts: 2,
+            memberCount: 3,
+            users: [
+              { email: DEMO_USER_EMAIL, role: "SUPEROWNER", status: "ACTIVE" },
+              { email: "secops@cloudguardian.ai", role: "ADMIN", status: "ACTIVE" },
+              { email: "auditor@cloudguardian.ai", role: "VIEWER", status: "ACTIVE" },
+            ],
+            quotas: { maxAccounts: 25, maxResources: 500, maxAlerts: 5000, maxSessions: 100 },
+            usage: { accounts: 2, resources: 48, alerts: demoAlerts.length, sessions: 3 },
+          },
+          {
+            tenantId: "sandbox-org-002",
+            name: "Sandbox Engineering Team",
+            plan: "Free",
+            status: "ACTIVE",
+            awsConnectedAccounts: 1,
+            memberCount: 1,
+            users: [{ email: "sandbox-user@cloudguardian.local", role: "TEAMOWNER", status: "ACTIVE" }],
+            quotas: { maxAccounts: 2, maxResources: 25, maxAlerts: 100, maxSessions: 5 },
+            usage: { accounts: 1, resources: 6, alerts: 2, sessions: 1 },
+          },
+        ])
+    );
+    return jsonResponse({ tenants: savedTenants, totalTenants: savedTenants.length });
+  }
+
+  if (pathname.endsWith("/admin/tenant-quota") && method === "POST") {
+    const body = parseBody(options);
+    const saved = JSON.parse(localStorage.getItem("cg_demo_tenants") || "[]");
+    const q = body.quotas || body;
+    const next = saved.map((t) =>
+      t.tenantId === body.tenantId
+        ? {
+            ...t,
+            quotas: {
+              ...(t.quotas || {}),
+              maxAccounts: Number(q.maxAccounts || 5),
+              maxResources: Number(q.maxResources || 50),
+              maxAlerts: Number(q.maxAlerts || 500),
+            },
+          }
+        : t
+    );
+    if (next.length) localStorage.setItem("cg_demo_tenants", JSON.stringify(next));
+    return jsonResponse({ message: "Tenant quotas updated", tenantId: body.tenantId });
+  }
+
+  if (pathname.endsWith("/admin/tenant-plan") && method === "POST") {
+    const body = parseBody(options);
+    const saved = JSON.parse(localStorage.getItem("cg_demo_tenants") || "[]");
+    const next = saved.map((t) => (t.tenantId === body.tenantId ? { ...t, plan: body.plan || "Pro" } : t));
+    if (next.length) localStorage.setItem("cg_demo_tenants", JSON.stringify(next));
+    return jsonResponse({ message: `Tenant plan switched to ${body.plan}`, tenantId: body.tenantId, plan: body.plan });
+  }
+
+  if (pathname.endsWith("/admin/tenant-status") && method === "POST") {
+    const body = parseBody(options);
+    const saved = JSON.parse(localStorage.getItem("cg_demo_tenants") || "[]");
+    const act = String(body.action || body.status || "").toLowerCase();
+    const targetStatus = act.startsWith("susp") ? "SUSPENDED" : "ACTIVE";
+    const next = saved.map((t) => (t.tenantId === body.tenantId ? { ...t, status: targetStatus } : t));
+    if (next.length) localStorage.setItem("cg_demo_tenants", JSON.stringify(next));
+    return jsonResponse({ message: `Tenant status set to ${targetStatus}`, tenantId: body.tenantId, status: targetStatus });
+  }
+
+  if (pathname.endsWith("/admin/platform-health")) {
+    return jsonResponse({ totalTenants: 2, activeTenants: 2, activeSessionsCount: 4, openAlertsCount: demoAlerts.length, tenantIsolationStatus: "PASSED", region: "us-east-1" });
+  }
+  if (pathname.endsWith("/admin/reliability")) {
+    return jsonResponse({ uptimePercent30d: 99.96, slaStatus: "ON_TARGET", mttrMinutes: 11.4, errorBudgetRemainingPercent: 86, p50Ms: 34, p95Ms: 112, p99Ms: 185 });
+  }
+  if (pathname.endsWith("/admin/deployments")) {
+    return jsonResponse({
+      versionTag: "v3.2.0",
+      gitSha: "demo-head-2b3",
+      status: "SUCCESS",
+      rollbackAvailable: true,
+      lambdaServices: [
+        { name: "auth_service_code", version: "$LATEST", runtime: "python3.12" },
+        { name: "admin_service_code", version: "$LATEST", runtime: "python3.12" },
+        { name: "optimization_engine_lambda", version: "$LATEST", runtime: "python3.12" },
+      ],
+    });
+  }
+  if (pathname.endsWith("/admin/ai-health")) {
+    return jsonResponse({
+      models: [
+        { modelName: "cloudguardian-isolation-forest-v1", avgConfidence: 94.2, falsePositiveRate: 2.3, predictionCount: 18 },
+        { modelName: "well-architected-advisor-v2", avgConfidence: 96.2, falsePositiveRate: 1.1, predictionCount: 30 },
+      ],
+    });
+  }
+  if (pathname.endsWith("/admin/incidents")) {
+    return jsonResponse({
+      tenantCount: 1,
+      masked: false,
+      totalCritical: 1,
+      totalHigh: 2,
+      commonCauses: [
+        { cause: "Public S3 Bucket ACL Exposure", count: 1 },
+        { cause: "IAM Privilege Escalation Path", count: 2 },
+      ],
+    });
+  }
+  if (pathname.endsWith("/admin/alert-trends")) {
+    return jsonResponse({
+      avgResolutionMinutes: 14.5,
+      topAlertTypes: [
+        { type: "IAM_PRIVILEGE_ESCALATION", count: 5 },
+        { type: "EC2_IDLE_CPU_SPIKE", count: 4 },
+        { type: "PUBLIC_PORT_22_EXPOSED", count: 3 },
+      ],
+    });
+  }
+  if (pathname.endsWith("/admin/security-overview")) {
+    return jsonResponse({ masked: false, tenantCount: 2, avgSecurityScore: 89, attackPathsDetected: 3, findingsBySeverity: { CRITICAL: 1, HIGH: 2, MEDIUM: 1, LOW: 0 } });
+  }
+  if (pathname.endsWith("/admin/user-analytics")) {
+    return jsonResponse({
+      totalUsers: 14,
+      dau: 9,
+      mau: 14,
+      highRiskUsersCount: 1,
+      featureAdoption: { awsConnectedPercent: 100, mfaEnabledPercent: 78.6 },
+    });
+  }
+  if (pathname.endsWith("/admin/reports/generate") && method === "POST") {
+    const body = parseBody(options);
+    const rType = body.reportType || "DAILY_HEALTH";
+    return jsonResponse({
+      reportId: `rep-${Date.now()}`,
+      reportType: rType,
+      generatedAt: nowIso(),
+      format: "html",
+      htmlContent: `<html><body><h1>Cloud Guardian ${rType}</h1><p>Generated in Demo Mode at ${nowIso()}</p></body></html>`,
+    });
+  }
+  if (pathname.endsWith("/admin/admin-audit")) {
+    return jsonResponse({
+      retentionDays: 90,
+      events: [
+        { timestamp: hoursAgoIso(1), actorEmail: DEMO_USER_EMAIL, actorRole: "SUPEROWNER", eventType: "VIEWED_TENANT", action: "Listed hierarchical tenant inventory" },
+        { timestamp: hoursAgoIso(2), actorEmail: DEMO_USER_EMAIL, actorRole: "SUPEROWNER", eventType: "BROADCAST_UPDATED", action: "Updated global announcement banner" },
+      ],
+    });
   }
 
   // ── Admin ──────────────────────────────────────────────────

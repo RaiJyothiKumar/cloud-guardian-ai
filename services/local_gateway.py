@@ -18,7 +18,7 @@ SERVICES_DIR = Path(__file__).resolve().parent
 if str(SERVICES_DIR) not in sys.path:
     sys.path.insert(0, str(SERVICES_DIR))
 
-from shared.aws_clients import AWS_ENDPOINT_URL, AWS_REGION, DEFAULT_ACCOUNT_ID, DEFAULT_TENANT_ID
+from shared.aws_clients import AWS_ENDPOINT_URL, AWS_REGION, DEFAULT_ACCOUNT_ID, DEFAULT_TENANT_ID, json_default
 
 app = FastAPI(title="Cloud Guardian AI Local Gateway", version="1.0.0")
 
@@ -78,10 +78,12 @@ def _resolve_service_folder(path: str) -> Optional[str]:
     if any(clean == p or clean.startswith(p + "/") for p in auth_prefixes):
         return "auth_service_code"
 
-    if clean == "/admin" or clean.startswith("/recover-account"):
+    if clean.startswith("/admin") or clean.startswith("/recover-account"):
         return "admin_service_code"
     if clean.startswith("/alerts"):
         return "alert_service_lambda"
+    if clean.startswith("/approvals"):
+        return "approvals_service_lambda"
     if clean.startswith("/audit"):
         return "audit_service_code"
     if clean.startswith("/connections"):
@@ -92,8 +94,12 @@ def _resolve_service_folder(path: str) -> Optional[str]:
         return "control-service"
     if clean.startswith("/device-trust"):
         return "device_trust_service_lambda"
+    if clean.startswith("/governance"):
+        return "governance_service_lambda"
     if clean.startswith("/notifications") or clean.startswith("/internal/notify"):
         return "notification-service"
+    if clean.startswith("/optimize"):
+        return "optimization_engine_lambda"
     if clean.startswith("/predict"):
         return "prediction_engine_code"
     if clean.startswith("/advisor"):
@@ -104,7 +110,7 @@ def _resolve_service_folder(path: str) -> Optional[str]:
         return "attack_path_service_code"
     if clean.startswith("/security/timeline"):
         return "security_timeline_service_code"
-    if clean.startswith("/security"):
+    if clean.startswith("/security") or clean.startswith("/emergency"):
         return "security_service_lambda"
     if clean.startswith("/settings"):
         return "settings-service"
@@ -155,13 +161,14 @@ def discovery_route(request: Request):
     event = _build_proxy_event(request, "")
     ok, claims, err = require_min_role(event, "VIEWER")
     if not ok:
-        return Response(content=json.dumps({"message": err}), status_code=401, media_type="application/json")
+        status_code = 403 if ("suspended" in err.lower() or "insufficient" in err.lower() or "role" in err.lower()) else 401
+        return Response(content=json.dumps({"message": err}), status_code=status_code, media_type="application/json")
     envelope = discover_aws_resources(
         account_id=DEFAULT_ACCOUNT_ID,
         region=AWS_REGION,
         tenant_id=claims.get("tenantId", DEFAULT_TENANT_ID),
     )
-    return Response(content=json.dumps(envelope), status_code=200, media_type="application/json")
+    return Response(content=json.dumps(envelope, default=json_default), status_code=200, media_type="application/json")
 
 
 @app.get("/advise")
@@ -173,7 +180,8 @@ def advise_route(request: Request):
     event = _build_proxy_event(request, "")
     ok, claims, err = require_min_role(event, "VIEWER")
     if not ok:
-        return Response(content=json.dumps({"message": err}), status_code=401, media_type="application/json")
+        status_code = 403 if ("suspended" in err.lower() or "insufficient" in err.lower() or "role" in err.lower()) else 401
+        return Response(content=json.dumps({"message": err}), status_code=status_code, media_type="application/json")
     tenant_id = claims.get("tenantId", DEFAULT_TENANT_ID)
     pillar = request.query_params.get("pillar", "all")
     pillar_filter = None if pillar.lower() == "all" else pillar.upper()
@@ -183,7 +191,7 @@ def advise_route(request: Request):
         tenant_id=tenant_id,
         pillar_filter=pillar_filter,
     )
-    return Response(content=json.dumps(envelope), status_code=200, media_type="application/json")
+    return Response(content=json.dumps(envelope, default=json_default), status_code=200, media_type="application/json")
 
 
 @app.api_route("/{full_path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"])

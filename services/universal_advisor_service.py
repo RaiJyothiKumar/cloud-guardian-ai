@@ -7,8 +7,10 @@ Module G.5.1 -- Universal Advisor Engine (5-Pillar Well-Architected Framework)
 import datetime
 import json
 import uuid
+from decimal import Decimal
 from typing import Any, Dict, List, Optional
-from shared.aws_clients import get_resource, DEFAULT_TENANT_ID
+from rbac_utils import require_role
+from shared.aws_clients import get_resource, DEFAULT_ACCOUNT_ID, DEFAULT_TENANT_ID, AWS_REGION, json_default
 
 # Import Module F verification envelope helper
 try:
@@ -240,7 +242,11 @@ def deduplicate_and_persist_findings(
 
         if table is not None:
             try:
-                table.put_item(Item=updated)
+                safe_item = {
+                    k: Decimal(str(v)) if isinstance(v, float) else v
+                    for k, v in updated.items()
+                }
+                table.put_item(Item=safe_item)
             except Exception:
                 pass
 
@@ -287,3 +293,39 @@ def generate_advisor_findings(
             source="AWS_ADVISOR_ENGINE",
             error_msg=f"Advisor generation failure: {str(e)}"
         )
+
+
+@require_role("VIEWER")
+def lambda_handler(event, context):
+    """AWS Lambda proxy entrypoint for GET /advise?pillar=..."""
+    if str(event.get("httpMethod", "GET")).upper() == "OPTIONS":
+        return {
+            "statusCode": 200,
+            "headers": {
+                "Access-Control-Allow-Origin": "*",
+                "Access-Control-Allow-Headers": "*",
+                "Access-Control-Allow-Methods": "OPTIONS,GET,POST",
+            },
+            "body": "",
+        }
+    from discovery_service import discover_aws_resources
+
+    claims = event.get("requestContext", {}).get("authorizer", {})
+    tenant_id = claims.get("tenantId", DEFAULT_TENANT_ID)
+    params = event.get("queryStringParameters") or {}
+    pillar = str(params.get("pillar", "all")).strip()
+    pillar_filter = None if pillar.lower() == "all" else pillar.upper()
+    account_id = params.get("accountId", DEFAULT_ACCOUNT_ID)
+    region = params.get("region", AWS_REGION)
+
+    inv = discover_aws_resources(account_id=account_id, region=region, tenant_id=tenant_id)
+    envelope = generate_advisor_findings(
+        inventory_items=inv.get("value", []),
+        tenant_id=tenant_id,
+        pillar_filter=pillar_filter,
+    )
+    return {
+        "statusCode": 200,
+        "headers": {"Content-Type": "application/json", "Access-Control-Allow-Origin": "*"},
+        "body": json.dumps(envelope, default=json_default),
+    }

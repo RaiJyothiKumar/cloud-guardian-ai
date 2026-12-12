@@ -118,6 +118,31 @@ TABLE_DEFINITIONS = [
     {"TableName": "cg_skill_profiles", "KeySchema": [{"AttributeName": "userId", "KeyType": "HASH"}], "AttributeDefinitions": [{"AttributeName": "userId", "AttributeType": "S"}]},
     {"TableName": "cg_career_profiles", "KeySchema": [{"AttributeName": "userId", "KeyType": "HASH"}], "AttributeDefinitions": [{"AttributeName": "userId", "AttributeType": "S"}]},
     {"TableName": "CloudGuardian", "KeySchema": [{"AttributeName": "id", "KeyType": "HASH"}], "AttributeDefinitions": [{"AttributeName": "id", "AttributeType": "S"}]},
+    {
+        "TableName": "cg_approvals",
+        "KeySchema": [{"AttributeName": "tenantId", "KeyType": "HASH"}, {"AttributeName": "approvalId", "KeyType": "RANGE"}],
+        "AttributeDefinitions": [{"AttributeName": "tenantId", "AttributeType": "S"}, {"AttributeName": "approvalId", "AttributeType": "S"}],
+    },
+    {
+        "TableName": "cg_governance_policies",
+        "KeySchema": [{"AttributeName": "tenantId", "KeyType": "HASH"}, {"AttributeName": "service", "KeyType": "RANGE"}],
+        "AttributeDefinitions": [{"AttributeName": "tenantId", "AttributeType": "S"}, {"AttributeName": "service", "AttributeType": "S"}],
+    },
+    {
+        "TableName": "cg_policy_history",
+        "KeySchema": [{"AttributeName": "tenantId", "KeyType": "HASH"}, {"AttributeName": "timestamp", "KeyType": "RANGE"}],
+        "AttributeDefinitions": [{"AttributeName": "tenantId", "AttributeType": "S"}, {"AttributeName": "timestamp", "AttributeType": "S"}],
+    },
+    {
+        "TableName": "cg_scan_jobs",
+        "KeySchema": [{"AttributeName": "tenantId", "KeyType": "HASH"}, {"AttributeName": "jobId", "KeyType": "RANGE"}],
+        "AttributeDefinitions": [{"AttributeName": "tenantId", "AttributeType": "S"}, {"AttributeName": "jobId", "AttributeType": "S"}],
+    },
+    {
+        "TableName": "cg_saas_admin_logs",
+        "KeySchema": [{"AttributeName": "actorEmail", "KeyType": "HASH"}, {"AttributeName": "timestamp", "KeyType": "RANGE"}],
+        "AttributeDefinitions": [{"AttributeName": "actorEmail", "AttributeType": "S"}, {"AttributeName": "timestamp", "AttributeType": "S"}],
+    },
 ]
 
 
@@ -159,11 +184,55 @@ def seed_defaults(dynamodb):
             "tenantId": DEFAULT_TENANT_ID,
             "name": "Cloud Guardian Demo Org",
             "plan": "Enterprise",
+            "status": "ACTIVE",
             "quotas": {"maxAccounts": -1, "maxResources": -1, "maxAlerts": -1, "maxSessions": -1},
             "usage": {"accounts": 1, "resources": 5, "alerts": 0, "sessions": 0},
             "createdAt": now_iso,
         }
     )
+
+    # Seed secondary non-prod sandbox tenant for multi-tenant B.8 & Kill Switch verification
+    sec_tid = "sandbox-org-002"
+    sec_email = "sandbox-user@cloudguardian.local"
+    tenants_tbl = dynamodb.Table("cg_tenants")
+    if "Item" not in tenants_tbl.get_item(Key={"tenantId": sec_tid}):
+        tenants_tbl.put_item(
+            Item={
+                "tenantId": sec_tid,
+                "name": "Acme Staging Org",
+                "plan": "Free",
+                "status": "ACTIVE",
+                "quotas": {"maxAccounts": 1, "maxResources": 100, "maxAlerts": 50, "maxSessions": 3},
+                "usage": {"accounts": 0, "resources": 2, "alerts": 1, "sessions": 0},
+                "createdAt": now_iso,
+            }
+        )
+    users_tbl = dynamodb.Table("cg_users")
+    if "Item" not in users_tbl.get_item(Key={"email": sec_email}):
+        users_tbl.put_item(
+            Item={
+                "email": sec_email,
+                "password": password_hash,
+                "role": "TEAMOWNER",
+                "tenantId": sec_tid,
+                "orgId": "org-sandbox-002",
+                "mfaEnabled": False,
+                "verified": True,
+                "email_verified": True,
+                "createdAt": now_iso,
+            }
+        )
+    members_tbl = dynamodb.Table("cg_tenant_members")
+    if "Item" not in members_tbl.get_item(Key={"tenantId": sec_tid, "userId": sec_email}):
+        members_tbl.put_item(
+            Item={
+                "tenantId": sec_tid,
+                "userId": sec_email,
+                "role": "TEAMOWNER",
+                "status": "ACTIVE",
+                "joinedAt": now_iso,
+            }
+        )
 
     dynamodb.Table("cg_organizations").put_item(
         Item={
@@ -220,6 +289,75 @@ def seed_defaults(dynamodb):
             "updatedAt": now_iso,
         }
     )
+
+    expires_iso = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=48)).isoformat().replace("+00:00", "Z")
+    approvals_table = dynamodb.Table("cg_approvals")
+    seed_approvals = [
+        {
+            "tenantId": DEFAULT_TENANT_ID,
+            "approvalId": "REQ-401",
+            "requestId": "REQ-401",
+            "requestedBy": "secops-engineer@cloudguardian.local",
+            "requestedByRole": "ENGINEER",
+            "action": "AUTOMATION_EXECUTE",
+            "actionPayload": {
+                "instanceId": DEFAULT_INSTANCE_ID,
+                "action": "STOP_IDLE_INSTANCE",
+                "reason": "Sustained CPU < 3% for 72h in sandbox",
+            },
+            "approversRequired": ["ADMIN", "OWNER"],
+            "approvals": [],
+            "status": "PENDING",
+            "createdAt": now_iso,
+            "expiresAt": expires_iso,
+        },
+        {
+            "tenantId": DEFAULT_TENANT_ID,
+            "approvalId": "REQ-398",
+            "requestId": "REQ-398",
+            "requestedBy": "devops-bot@cloudguardian.local",
+            "requestedByRole": "ADMIN",
+            "action": "CHANGE_POLICY",
+            "actionPayload": {"policy": "enforceExternalId", "enabled": True},
+            "approversRequired": ["ADMIN", "OWNER"],
+            "approvals": [{"approvedBy": DEFAULT_ADMIN_EMAIL, "approvedAt": now_iso, "decision": "APPROVED"}],
+            "status": "EXECUTED",
+            "createdAt": now_iso,
+            "expiresAt": expires_iso,
+        },
+    ]
+    for app_item in seed_approvals:
+        existing_app = approvals_table.get_item(
+            Key={"tenantId": app_item["tenantId"], "approvalId": app_item["approvalId"]}
+        )
+        if "Item" not in existing_app:
+            approvals_table.put_item(Item=app_item)
+
+    from shared.policy_store import DEFAULT_POLICIES, _to_dynamo_safe
+
+    gov_table = dynamodb.Table("cg_governance_policies")
+    hist_table = dynamodb.Table("cg_policy_history")
+    for svc_key, pol_doc in DEFAULT_POLICIES.items():
+        existing_pol = gov_table.get_item(Key={"tenantId": DEFAULT_TENANT_ID, "service": svc_key})
+        if "Item" not in existing_pol:
+            gov_table.put_item(Item=_to_dynamo_safe({"tenantId": DEFAULT_TENANT_ID, "updatedAt": now_iso, "updatedBy": DEFAULT_ADMIN_EMAIL, **pol_doc}))
+    existing_hist = hist_table.scan(Limit=1)
+    if not existing_hist.get("Items"):
+        baseline_ts = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=12)).isoformat().replace("+00:00", "Z")
+        hist_table.put_item(
+            Item=_to_dynamo_safe(
+                {
+                    "tenantId": DEFAULT_TENANT_ID,
+                    "timestamp": baseline_ts,
+                    "timestampService": f"{baseline_ts}#ec2",
+                    "service": "ec2",
+                    "previousValue": DEFAULT_POLICIES["ec2"],
+                    "newValue": DEFAULT_POLICIES["ec2"],
+                    "changedBy": DEFAULT_ADMIN_EMAIL,
+                    "reason": "Initial baseline EC2 governance policy",
+                }
+            )
+        )
 
     print("=================================================================")
     print(f"[seed_local_db] Local Seeded Tenant : {DEFAULT_TENANT_ID}")

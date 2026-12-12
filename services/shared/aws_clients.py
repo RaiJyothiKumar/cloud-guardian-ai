@@ -52,3 +52,46 @@ def get_client(service_name: str, region_name: str = None, **kwargs):
 def get_resource(service_name: str, region_name: str = None, **kwargs):
     """Return a configured boto3 resource honoring AWS_ENDPOINT_URL & AWS_REGION."""
     return boto3.resource(service_name, **_build_boto_kwargs(region_name, kwargs))
+
+
+def write_audit_event(
+    tenant_id: str,
+    user: str,
+    event_type: str,
+    resource_type: str = "SYSTEM",
+    resource_id: str = "N/A",
+    result: str = "SUCCESS",
+    risk: str = "LOW",
+    source_ip: str = "Internal",
+    extra: dict = None,
+) -> str:
+    """Append an immutable audit record to cg_audit_trail."""
+    import datetime
+    import uuid
+
+    event_id = str(uuid.uuid4())
+    timestamp = datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+    item = {
+        "tenantId": tenant_id or DEFAULT_TENANT_ID,
+        "timestamp": timestamp,
+        "eventId": event_id,
+        "user": user or "system",
+        "eventType": event_type,
+        "resourceType": resource_type,
+        "resourceId": resource_id,
+        "sourceIP": source_ip,
+        "device": "CloudGuardianAPI",
+        "region": AWS_REGION,
+        "result": str(result).upper(),
+        "risk": risk,
+    }
+    if isinstance(extra, dict):
+        for k, v in extra.items():
+            if k not in item and v is not None:
+                item[k] = v
+    try:
+        table = get_resource("dynamodb").Table("cg_audit_trail")
+        table.put_item(Item=item)
+    except Exception as exc:
+        print(f"[write_audit_event] Failed writing audit log: {exc}")
+    return event_id

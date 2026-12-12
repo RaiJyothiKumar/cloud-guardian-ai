@@ -1,4 +1,6 @@
 from rbac_utils import require_role
+import csv
+import io
 import json
 from boto3.dynamodb.conditions import Key
 import datetime
@@ -65,14 +67,54 @@ def _http_handler(event, context):
             }
             
         elif method == "GET":
+            params = event.get("queryStringParameters") or {}
+            path = str(event.get("path", event.get("rawPath", "/audit"))).rstrip("/")
+            is_export = path.endswith("/audit/export") or str(params.get("export", "")).lower() == "true"
+
             # Tenant-scoped query
             res = audit_table.query(
                 KeyConditionExpression=Key('tenantId').eq(tenant_id),
                 ScanIndexForward=False, # Descending
-                Limit=100
+                Limit=1000 if is_export else 100
             )
             items = res.get('Items', [])
-            
+
+            if is_export:
+                from_dt = str(params.get("from", "")).strip()
+                to_dt = str(params.get("to", "")).strip()
+                if from_dt:
+                    items = [it for it in items if str(it.get("timestamp", ""))[:10] >= from_dt[:10]]
+                if to_dt:
+                    items = [it for it in items if str(it.get("timestamp", ""))[:10] <= to_dt[:10]]
+
+                fmt = str(params.get("format", "csv")).lower().strip()
+                if fmt == "json":
+                    return {
+                        "statusCode": 200,
+                        "headers": {
+                            "Content-Type": "application/json",
+                            "Content-Disposition": 'attachment; filename="audit_export.json"',
+                            "Access-Control-Allow-Origin": "*",
+                        },
+                        "body": json.dumps({"events": items}, default=json_default),
+                    }
+
+                output = io.StringIO()
+                fieldnames = ["timestamp", "eventId", "user", "eventType", "resourceType", "resourceId", "sourceIP", "region", "result", "risk"]
+                writer = csv.DictWriter(output, fieldnames=fieldnames, extrasaction="ignore")
+                writer.writeheader()
+                for row in items:
+                    writer.writerow(row)
+                return {
+                    "statusCode": 200,
+                    "headers": {
+                        "Content-Type": "text/csv; charset=utf-8",
+                        "Content-Disposition": 'attachment; filename="audit_export.csv"',
+                        "Access-Control-Allow-Origin": "*",
+                    },
+                    "body": output.getvalue(),
+                }
+
             return {
                 "statusCode": 200,
                 "headers": {"Access-Control-Allow-Origin": "*"},

@@ -9,6 +9,7 @@ import {
   Clock, ShieldCheck, Mail, Shield, TrendingUp, Key
 } from "lucide-react";
 import { AdminSkeleton } from "../components/Skeleton";
+import AdminCommandTabs from "../components/AdminCommandTabs";
 import { API_BASE as API } from "../config/api";
 
 // ── Module F.3 Source/Verification Badge Helper ────────────────
@@ -78,6 +79,7 @@ function Admin() {
   const [sessionStats, setSessionStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [activeTab, setActiveTab] = useState("overview");
 
   // Recovery State
   const [recoveryEmail, setRecoveryEmail] = useState("");
@@ -190,6 +192,43 @@ function Admin() {
           System Healthy
         </div>
       </header>
+
+      {/* ── SaaS Control Plane Navigation Tabs (B.8, O.1-O.14) ── */}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 22 }}>
+        {[
+          { id: "overview", label: "Overview" },
+          { id: "tenants", label: "Tenants & Quotas (B.8 / O.12)" },
+          { id: "platform", label: "SRE & Deployments (O.1 / O.6 / O.7)" },
+          { id: "security", label: "AI Health, Trends & SOC (O.3-O.5 / O.11)" },
+          { id: "governance", label: "Reports, Audit & Broadcast (O.8-O.10 / O.13)" },
+        ].map((tab) => {
+          const selected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              style={{
+                padding: "8px 14px",
+                borderRadius: "var(--radius)",
+                border: `1px solid ${selected ? "rgba(59, 130, 246, 0.5)" : "var(--border)"}`,
+                background: selected ? "rgba(59, 130, 246, 0.16)" : "var(--surface)",
+                color: selected ? "#60a5fa" : "var(--muted)",
+                fontWeight: selected ? 700 : 600,
+                fontSize: 12,
+                cursor: "pointer",
+              }}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {activeTab !== "overview" ? (
+        <AdminCommandTabs activeTab={activeTab} />
+      ) : (
+        <>
 
       {/* ── Overview + Status ────────────────────── */}
       <section className="panel-grid">
@@ -494,6 +533,8 @@ function Admin() {
           </div>
         )}
       </section>
+        </>
+      )}
 
     </MainLayout>
   );

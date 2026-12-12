@@ -514,6 +514,9 @@ function Settings() {
       {/* ── MFA Settings ─────────────────────────────── */}
       <MFASettingsPanel API={API} />
 
+      {/* ── Support Access Consent (Module O.12) ────── */}
+      <SupportConsentPanel API={API} />
+
       {/* ── Transfer Ownership ─────────────────────── */}
       <TransferOwnershipPanel API={API} members={members} />
 
@@ -1199,14 +1202,13 @@ function DeepIntegrityScanPanel({ API }) {
   const [findingsCount, setFindingsCount] = useState(0);
   const [jobId, setJobId] = useState(null);
   const [triggering, setTriggering] = useState(false);
-  const [polling, setPolling] = useState(false);
+  const [cooldownMinutes, setCooldownMinutes] = useState(0);
 
   useEffect(() => {
     let interval;
     if (jobId && (scanStatus === "QUEUED" || scanStatus === "RUNNING")) {
       interval = setInterval(async () => {
         try {
-          setPolling(true);
           const token = localStorage.getItem("token");
           const res = await fetch(`${API}/security/scan/${jobId}`, {
             headers: { Authorization: `Bearer ${token}` }
@@ -1219,8 +1221,6 @@ function DeepIntegrityScanPanel({ API }) {
           }
         } catch (e) {
           console.error("Failed to poll scan status", e);
-        } finally {
-          setPolling(false);
         }
       }, 3000);
     }
@@ -1240,11 +1240,14 @@ function DeepIntegrityScanPanel({ API }) {
         setJobId(data.jobId);
         setScanStatus("QUEUED");
         setProgress(0);
+        setCooldownMinutes(0);
         toast.success("Scan Queued", "Deep Integrity Scan has been initiated.");
       } else if (res.status === 429) {
-        toast.warning("Rate Limited", `Please wait ${Math.ceil(data.retryAfter / 60)} minutes before scanning again.`);
+        const mins = Math.max(1, Math.ceil((data.retryAfter || 3600) / 60));
+        setCooldownMinutes(mins);
+        toast.warning("Rate Limited", `Next scan available in ${mins} min.`);
       } else {
-        toast.error("Failed to start scan", data.error || "Unknown error");
+        toast.error("Failed to start scan", data.message || data.error || "Unknown error");
       }
     } catch (e) {
       toast.error("Network Error", "Could not trigger scan.");
@@ -1277,6 +1280,11 @@ function DeepIntegrityScanPanel({ API }) {
                   Findings: {findingsCount}
                 </p>
               )}
+              {cooldownMinutes > 0 && (
+                <p style={{ fontSize: 12, color: "var(--yellow)", margin: "4px 0 0 0" }}>
+                  Next scan available in {cooldownMinutes} min
+                </p>
+              )}
             </div>
             
             <button 
@@ -1301,6 +1309,128 @@ function DeepIntegrityScanPanel({ API }) {
               </div>
             </div>
           )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Support Access Consent (Module O.12) ─────────────────────────────────────
+function SupportConsentPanel({ API }) {
+  const [granted, setGranted] = useState(false);
+  const [expiresAt, setExpiresAt] = useState("");
+  const [grantedBy, setGrantedBy] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const loadConsent = async () => {
+      try {
+        const token = localStorage.getItem("token");
+        if (!token) return;
+        const res = await fetch(`${API}/settings/support-access`, {
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) return;
+        const raw = await res.json();
+        const data = typeof raw.body === "string" ? JSON.parse(raw.body) : raw.body || raw;
+        setGranted(Boolean(data?.supportAccessGranted));
+        setExpiresAt(data?.supportAccessExpiresAt || "");
+        setGrantedBy(data?.supportAccessGrantedBy || "");
+      } catch (_) {
+        // ignore
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadConsent();
+  }, [API]);
+
+  const toggleConsent = async (nextState) => {
+    setSaving(true);
+    try {
+      const token = localStorage.getItem("token");
+      const res = await fetch(`${API}/settings/support-access`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ granted: nextState }),
+      });
+      const raw = await res.json();
+      const data = typeof raw.body === "string" ? JSON.parse(raw.body) : raw.body || raw;
+      if (!res.ok) {
+        toast.error("Consent Update Failed", data.message || "Admin role required.");
+        return;
+      }
+      setGranted(Boolean(data.supportAccessGranted));
+      setExpiresAt(data.supportAccessExpiresAt || "");
+      setGrantedBy(data.supportAccessGrantedBy || "");
+      toast.success(
+        nextState ? "Support Access Granted (24h)" : "Support Access Revoked",
+        data.message || "Tenant consent updated."
+      );
+    } catch (_) {
+      toast.error("Network Error", "Could not update support access consent.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div style={{ maxWidth: 720, marginTop: 24 }}>
+      <div className="card" style={{ padding: 28, background: "var(--surface-1)", border: "1px solid var(--border)" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 8 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <Eye size={18} style={{ color: "var(--amber)" }} />
+            <h2 style={{ fontSize: 16, fontWeight: 600, margin: 0, color: "var(--text-1)" }}>
+              SaaS Support Access Consent (24h Zero-Knowledge Window)
+            </h2>
+          </div>
+          <span
+            className="badge"
+            style={{
+              background: granted ? "rgba(16, 185, 129, 0.16)" : "rgba(100, 116, 139, 0.18)",
+              color: granted ? "#10b981" : "var(--muted)",
+              fontSize: 11,
+              fontWeight: 700,
+              padding: "3px 10px",
+              borderRadius: 12,
+            }}
+          >
+            {loading ? "Checking..." : granted ? "GRANTED (24H)" : "LOCKED"}
+          </span>
+        </div>
+        <p style={{ color: "var(--text-2)", fontSize: 13, marginBottom: 16, lineHeight: 1.6 }}>
+          Grant time-bounded (24-hour) masked read-only troubleshooting access to SaaS Support engineers. All AWS Account IDs and IAM Role ARNs stay redacted during impersonation, and every action is audited.
+        </p>
+
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, padding: 16, background: "var(--surface-2)", borderRadius: 8, border: "1px solid var(--border)" }}>
+          <div style={{ fontSize: 12, color: "var(--muted)" }}>
+            {granted ? (
+              <>
+                <div><strong style={{ color: "var(--text)" }}>Expires:</strong> {expiresAt ? new Date(expiresAt).toLocaleString() : "24h"}</div>
+                {grantedBy && <div><strong style={{ color: "var(--text)" }}>Authorized by:</strong> {grantedBy}</div>}
+              </>
+            ) : (
+              <span>Support engineers cannot impersonate your workspace while locked.</span>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={saving || loading}
+            onClick={() => toggleConsent(!granted)}
+            style={{
+              padding: "8px 16px",
+              borderRadius: 8,
+              border: `1px solid ${granted ? "rgba(239, 68, 68, 0.4)" : "rgba(16, 185, 129, 0.4)"}`,
+              background: granted ? "rgba(239, 68, 68, 0.14)" : "rgba(16, 185, 129, 0.14)",
+              color: granted ? "#f87171" : "#34d399",
+              fontWeight: 700,
+              fontSize: 13,
+              cursor: "pointer",
+            }}
+          >
+            {saving ? "Updating..." : granted ? "Revoke Support Access" : "Grant Support Access (24h)"}
+          </button>
         </div>
       </div>
     </div>

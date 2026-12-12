@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { toast } from "./Toast";
-import { Save, ShieldCheck, Plus, Trash2, Cpu, Database, HardDrive, Clock, History, RotateCcw } from "lucide-react";
+import { Save, Plus, Trash2, Cpu, Database, HardDrive, Clock, History, RotateCcw } from "lucide-react";
 import { API_BASE as API } from "../config/api";
 
 const SERVICES = [
@@ -176,8 +176,11 @@ export default function GovernanceSettings() {
       
       if (res.ok) {
         toast.success("Policy Saved", `Governance policy for ${activeService.toUpperCase()} updated successfully.`);
+        await fetchPolicies();
+        if (showHistory) await loadHistory();
       } else {
-        toast.error("Save Failed", "Failed to update governance policy.");
+        const errData = await res.json().catch(() => ({}));
+        toast.error("Save Failed", errData.message || "Failed to update governance policy.");
       }
     } catch (e) {
       toast.error("Error", "Network error while saving policy.");

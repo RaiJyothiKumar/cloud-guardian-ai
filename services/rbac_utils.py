@@ -41,6 +41,10 @@ ROLE_HIERARCHY = {
     "VIEWER": 1
 }
 
+SAAS_ADMIN_ROLES = frozenset(
+    {"SUPEROWNER", "OWNER", "TEAMOWNER", "ADMIN", "SECURITY_ANALYST", "SUPPORT", "VIEW_ONLY"}
+)
+
 PLAN_LIMITS = {
     "Free": 100,
     "Pro": 1000,
@@ -118,6 +122,18 @@ def decrement_quota(tenant_id, resource_type, decrement=1):
     except Exception as e:
         print(f"Quota decrement error: {e}")
 
+def _is_tenant_suspended(tenant_id):
+    if not tenant_id:
+        return False
+    try:
+        res = tenants_table.get_item(Key={"tenantId": tenant_id})
+        status = str(res.get("Item", {}).get("status", "ACTIVE")).upper()
+        return status == "SUSPENDED"
+    except Exception as exc:
+        print(f"Tenant status lookup error: {exc}")
+        return False
+
+
 def require_min_role(event, minimum_role):
     """
     Validates JWT and checks if user has the minimum required role.
@@ -170,6 +186,9 @@ def require_min_role(event, minimum_role):
                 # If the endpoint requires TEAMOWNER, block it since API Keys are ADMIN level
                 if minimum_role == "TEAMOWNER":
                     return False, claims, "API Keys cannot perform TEAMOWNER actions"
+
+                if _is_tenant_suspended(api_key["tenantId"]):
+                    return False, claims, "Account Suspended"
                     
                 return True, claims, ""
             except Exception as e:
@@ -195,11 +214,23 @@ def require_min_role(event, minimum_role):
     except Exception as e:
         return False, claims, f"Database error verifying role: {str(e)}"
         
-    user_level = ROLE_HIERARCHY.get(actual_role, 0)
-    min_level = ROLE_HIERARCHY.get(minimum_role, 99)
-    
-    if user_level < min_level:
-        return False, claims, f"Insufficient permissions. Requires {minimum_role} role."
+    actual_role_upper = str(actual_role or "").upper().strip()
+    if minimum_role == "SAAS_ADMIN":
+        if actual_role_upper not in SAAS_ADMIN_ROLES:
+            return False, claims, "Insufficient permissions. Requires SaaS Admin role."
+    else:
+        user_level = ROLE_HIERARCHY.get(actual_role_upper, 0)
+        min_level = ROLE_HIERARCHY.get(minimum_role, 99)
+
+        if user_level < min_level:
+            return False, claims, f"Insufficient permissions. Requires {minimum_role} role."
+
+    path = str(event.get("path", event.get("rawPath", ""))).rstrip("/")
+    is_admin_recovery = actual_role == "SUPEROWNER" and (
+        path.startswith("/admin") or path.startswith("/recover-account")
+    )
+    if not is_admin_recovery and _is_tenant_suspended(tenant_id):
+        return False, claims, "Account Suspended"
         
     return True, claims, ""
 

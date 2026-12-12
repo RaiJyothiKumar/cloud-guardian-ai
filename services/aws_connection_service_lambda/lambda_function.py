@@ -8,6 +8,22 @@ from shared.aws_clients import get_resource, get_client
 dynamodb = get_resource('dynamodb')
 connections_table = dynamodb.Table('cg_aws_connections')
 
+def _mask_account_id(value):
+    s = str(value or "").strip()
+    if len(s) <= 4:
+        return "****"
+    return f"****-****-{s[-4:]}"
+
+
+def _mask_role_arn(value):
+    s = str(value or "").strip()
+    if not s:
+        return ""
+    digits = "".join(ch for ch in s if ch.isdigit())
+    suffix = digits[-4:] if len(digits) >= 4 else "****"
+    return f"arn:aws:iam::****-****-{suffix}:role/***"
+
+
 def response(status_code, body):
     return {
         "statusCode": status_code,
@@ -40,7 +56,18 @@ def lambda_handler(event, context):
             res = connections_table.query(
                 KeyConditionExpression=boto3.dynamodb.conditions.Key('tenantId').eq(tenant_id)
             )
-            return response(200, {"connections": res.get('Items', [])})
+            items = res.get('Items', [])
+            if claims.get("impersonation") or claims.get("masked"):
+                masked_items = []
+                for item in items:
+                    copy_item = dict(item)
+                    copy_item["accountId"] = _mask_account_id(item.get("accountId"))
+                    if "roleArn" in copy_item:
+                        copy_item["roleArn"] = _mask_role_arn(item.get("roleArn"))
+                    copy_item["masked"] = True
+                    masked_items.append(copy_item)
+                items = masked_items
+            return response(200, {"connections": items, "masked": bool(claims.get("impersonation") or claims.get("masked"))})
         except Exception as e:
             return response(500, {"message": str(e)})
 

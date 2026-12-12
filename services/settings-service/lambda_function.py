@@ -1,7 +1,10 @@
+import datetime
 import json
 import jwt
 from decimal import Decimal
-from shared.aws_clients import get_resource, JWT_SECRET
+from shared.aws_clients import get_resource, JWT_SECRET, DEFAULT_TENANT_ID, json_default, write_audit_event
+from shared.policy_store import rollback_governance_policy
+from rbac_utils import require_min_role
 
 # =========================
 # CONFIG
@@ -10,6 +13,7 @@ from shared.aws_clients import get_resource, JWT_SECRET
 dynamodb = get_resource("dynamodb")
 
 table = dynamodb.Table("cg_settings")
+tenants_table = dynamodb.Table("cg_tenants")
 
 
 # =========================
@@ -247,6 +251,108 @@ def lambda_handler(event, context):
                 "autoStop": True,
                 "safeMode": True
             })
+
+        # =========================
+        # POLICY ROLLBACK (Module M.4)
+        # =========================
+
+        if path.rstrip("/").endswith("/settings/rollback") and method == "POST":
+            ok, claims, err = require_min_role(event, "ADMIN")
+            if not ok:
+                return response(403, {"message": err})
+            params = event.get("queryStringParameters") or {}
+            body = {}
+            if event.get("body"):
+                body = json.loads(event["body"]) if isinstance(event["body"], str) else event["body"]
+            service = params.get("service") or body.get("service")
+            target_ts = params.get("to") or body.get("to")
+            tenant_id = claims.get("tenantId", DEFAULT_TENANT_ID)
+            actor = claims.get("email", user.get("email", "admin"))
+            source_ip = event.get("requestContext", {}).get("identity", {}).get("sourceIp", "Unknown")
+            try:
+                restored = rollback_governance_policy(tenant_id, service, target_ts, actor, source_ip)
+            except ValueError as exc:
+                return response(400, {"message": str(exc)})
+            if not restored:
+                return response(404, {"message": "Policy snapshot not found"})
+            return {
+                "statusCode": 200,
+                "headers": {
+                    "Content-Type": "application/json",
+                    "Access-Control-Allow-Origin": "*",
+                },
+                "body": json.dumps({"message": "Settings policy rolled back.", "policy": restored}, default=json_default),
+            }
+
+        # =========================
+        # SUPPORT ACCESS CONSENT (Module O.12)
+        # =========================
+
+        if path.rstrip("/").endswith("/settings/support-access") and method == "GET":
+            ok, claims, err = require_min_role(event, "VIEWER")
+            if not ok:
+                return response(401, {"message": err})
+            tenant_id = claims.get("tenantId", DEFAULT_TENANT_ID)
+            item = tenants_table.get_item(Key={"tenantId": tenant_id}).get("Item") or {}
+            granted = bool(item.get("supportAccessGranted", False))
+            expires_at = str(item.get("supportAccessExpiresAt", ""))
+            active = False
+            if granted and expires_at:
+                try:
+                    exp_dt = datetime.datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
+                    active = exp_dt > datetime.datetime.now(datetime.timezone.utc)
+                except Exception:
+                    active = False
+            return response(
+                200,
+                {
+                    "tenantId": tenant_id,
+                    "supportAccessGranted": active,
+                    "supportAccessExpiresAt": expires_at if active else "",
+                    "supportAccessGrantedBy": str(item.get("supportAccessGrantedBy", "")) if active else "",
+                },
+            )
+
+        if path.rstrip("/").endswith("/settings/support-access") and method == "POST":
+            ok, claims, err = require_min_role(event, "ADMIN")
+            if not ok:
+                return response(403, {"message": err})
+            body = {}
+            if event.get("body"):
+                body = json.loads(event["body"]) if isinstance(event["body"], str) else event["body"]
+            granted = bool(body.get("granted", True))
+            tenant_id = claims.get("tenantId", DEFAULT_TENANT_ID)
+            actor = claims.get("email", user.get("email", "admin"))
+            now_utc = datetime.datetime.now(datetime.timezone.utc)
+            expires_at = (now_utc + datetime.timedelta(hours=24)).isoformat().replace("+00:00", "Z") if granted else ""
+            tenants_table.update_item(
+                Key={"tenantId": tenant_id},
+                UpdateExpression="SET supportAccessGranted = :g, supportAccessExpiresAt = :e, supportAccessGrantedBy = :b",
+                ExpressionAttributeValues={
+                    ":g": granted,
+                    ":e": expires_at,
+                    ":b": actor if granted else "",
+                },
+            )
+            write_audit_event(
+                tenant_id=tenant_id,
+                user=actor,
+                event_type="SUPPORT_ACCESS_GRANTED" if granted else "SUPPORT_ACCESS_REVOKED",
+                resource_type="TENANT",
+                resource_id=tenant_id,
+                risk="MEDIUM",
+                extra={"expiresAt": expires_at},
+            )
+            return response(
+                200,
+                {
+                    "message": "24-hour Support Access consent granted." if granted else "Support Access consent revoked.",
+                    "tenantId": tenant_id,
+                    "supportAccessGranted": granted,
+                    "supportAccessExpiresAt": expires_at,
+                    "supportAccessGrantedBy": actor if granted else "",
+                },
+            )
 
         # =========================
         # UNKNOWN ROUTE
