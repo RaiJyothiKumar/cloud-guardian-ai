@@ -3,7 +3,7 @@ import json
 from boto3.dynamodb.conditions import Key
 import datetime
 import uuid
-from shared.aws_clients import get_resource, AWS_REGION
+from shared.aws_clients import get_resource, AWS_REGION, json_default
 
 dynamodb = get_resource('dynamodb')
 audit_table = dynamodb.Table('cg_audit_trail')
@@ -76,7 +76,7 @@ def _http_handler(event, context):
             return {
                 "statusCode": 200,
                 "headers": {"Access-Control-Allow-Origin": "*"},
-                "body": json.dumps({"events": items})
+                "body": json.dumps({"events": items}, default=json_default)
             }
             
         elif method in ["PUT", "DELETE", "PATCH"]:

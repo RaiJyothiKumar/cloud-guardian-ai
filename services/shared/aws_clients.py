@@ -4,8 +4,16 @@ Centralized AWS SDK client/resource factory and environment-driven configuration
 Supports seamless local Floci/LocalStack emulation via AWS_ENDPOINT_URL.
 """
 
+from decimal import Decimal
 import os
 import boto3
+
+
+def json_default(obj):
+    """Serialize DynamoDB Decimal values cleanly to int or float for JSON output."""
+    if isinstance(obj, Decimal):
+        return int(obj) if obj == obj.to_integral_value() else float(obj)
+    raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
 
 AWS_ENDPOINT_URL = os.environ.get("AWS_ENDPOINT_URL") or None
 AWS_REGION = os.environ.get("AWS_REGION", "us-east-1")

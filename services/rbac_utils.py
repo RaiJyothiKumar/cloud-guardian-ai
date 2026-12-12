@@ -33,6 +33,8 @@ rate_limits_table = dynamodb.Table('cg_rate_limits')
 api_keys_table = dynamodb.Table('cg_api_keys')
 
 ROLE_HIERARCHY = {
+    "SUPEROWNER": 5,
+    "OWNER": 4,
     "TEAMOWNER": 4,
     "ADMIN": 3,
     "ENGINEER": 2,

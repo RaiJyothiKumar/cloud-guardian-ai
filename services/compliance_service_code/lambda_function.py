@@ -2,7 +2,7 @@ from rbac_utils import require_role
 import json
 import boto3
 from boto3.dynamodb.conditions import Key
-from shared.aws_clients import get_resource
+from shared.aws_clients import get_resource, json_default
 
 dynamodb = get_resource('dynamodb')
 compliance_table = dynamodb.Table('cg_compliance_controls')
@@ -82,7 +82,7 @@ def lambda_handler(event, context):
             "body": json.dumps({
                 "framework": framework,
                 "controls": framework_items
-            })
+            }, default=json_default)
         }
     except Exception as e:
         return {"statusCode": 500, "headers": {"Access-Control-Allow-Origin": "*"}, "body": json.dumps({"error": str(e)})}

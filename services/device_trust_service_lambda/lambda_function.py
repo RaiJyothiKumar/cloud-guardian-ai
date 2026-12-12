@@ -1,7 +1,7 @@
 from rbac_utils import require_role
 import json
 import datetime
-from shared.aws_clients import get_resource, DEFAULT_ADMIN_EMAIL
+from shared.aws_clients import get_resource, DEFAULT_ADMIN_EMAIL, json_default
 
 dynamodb = get_resource('dynamodb')
 sessions_table = dynamodb.Table('cg_sessions')
@@ -53,7 +53,7 @@ def lambda_handler(event, context):
                 "source": "current_request"
             })
 
-        overall_trust = sum(s.get('trust_score', 0) for s in sessions) / len(sessions) if sessions else 0
+        overall_trust = sum(float(s.get('trust_score', 0)) for s in sessions) / len(sessions) if sessions else 0
         overall_status = "SECURE" if overall_trust >= 80 else "WARNING" if overall_trust >= 50 else "CRITICAL"
 
         return {
@@ -63,7 +63,7 @@ def lambda_handler(event, context):
                 "overall_trust_score": round(overall_trust, 1),
                 "status": overall_status,
                 "active_sessions": sessions
-            })
+            }, default=json_default)
         }
     except Exception as e:
         return {

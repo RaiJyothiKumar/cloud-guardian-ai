@@ -4,7 +4,7 @@ import boto3
 from boto3.dynamodb.conditions import Key
 import datetime
 import uuid
-from shared.aws_clients import get_resource
+from shared.aws_clients import get_resource, json_default
 
 dynamodb = get_resource('dynamodb')
 timeline_table = dynamodb.Table('cg_security_timeline')
@@ -99,7 +99,7 @@ def lambda_handler(event, context):
         return {
             "statusCode": 200,
             "headers": {"Access-Control-Allow-Origin": "*"},
-            "body": json.dumps({"timeline": items})
+            "body": json.dumps({"timeline": items}, default=json_default)
         }
     except Exception as e:
         return {"statusCode": 500, "headers": {"Access-Control-Allow-Origin": "*"}, "body": json.dumps({"error": str(e)})}

@@ -1048,9 +1048,9 @@ def lambda_handler(event, context):
             return response(401, {"message": "Invalid token"})
 
         params = event.get("queryStringParameters") or {}
-        email = params.get("email")
+        email = (params.get("email") or token_email or "").lower().strip()
 
-        if not email or email != token_email:
+        if not email or email != str(token_email or "").lower().strip():
             return response(400, {"message": "Valid email required"})
 
         if path.rstrip("/").endswith("/export"):
