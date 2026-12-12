@@ -1127,39 +1127,334 @@ export async function handleDemoRequest(url, options = {}) {
     });
   }
 
-  // ── Skills / Career / Roadmap (Profile page) ──────────────
+  // ── Skills / Career / Roadmap / Module P.1-P.13 (Profile Command Center) ──
+  const defaultProfileState = {
+    resumeData: {
+      fileName: "architect_cv.pdf",
+      parsedSource: "TEXT_PAYLOAD",
+      skills: ["AWS", "IAM & Security", "Infrastructure as Code", "Kubernetes", "Python"],
+      certifications: ["AWS Certified Solutions Architect"],
+      roles: ["Cloud Security Architect"],
+      experienceYears: 6,
+      textPreview: "Senior Cloud Security Engineer with 6 years in AWS, Terraform, Kubernetes, and Python.",
+      uploadedAt: hoursAgoIso(12),
+    },
+    githubData: {
+      username: "cloudguardian-demo",
+      repoCount: 6,
+      totalStars: 28,
+      commitConsistencyScore: 86,
+      devopsMaturity: "Advanced",
+      hasIaC: true,
+      hasCicd: true,
+      hasDocker: true,
+      verifiedSkills: ["AWS", "Infrastructure as Code", "Python", "CI/CD & DevOps"],
+      languages: { Python: 4, HCL: 2 },
+    },
+    linkedinData: {
+      headline: "Senior Cloud Security Engineer | Zero-Trust & FinOps",
+      seniority: "Senior",
+      skills: ["AWS", "IAM & Security", "Python"],
+    },
+    verifiedGrowth: {},
+    certifications: [
+      { certId: "CERT-DEMO1", name: "AWS Certified Security - Specialty", provider: "AWS", status: "EARNED", earnedDate: "2026-04-10" },
+    ],
+    mentorSessions: [
+      {
+        sessionId: "MNT-DEMO01",
+        persona: "Security Engineer",
+        targetRole: "cloud-security-architect",
+        question: "Which gaps should I close first?",
+        feedback: "Focus on verifying claimed container orchestration skills and automated IAM boundaries.",
+        actionItems: ["Verify Kubernetes RBAC baseline lab", "Review least-privilege SCP boundary templates"],
+        createdAt: hoursAgoIso(4),
+      },
+    ],
+    interviewSessions: [
+      {
+        sessionId: "INT-DEMO01",
+        targetRole: "cloud-security-architect",
+        focusSkill: "IAM & Security",
+        questions: [
+          { category: "STAR Behavioral", question: "Describe remediating an over-privileged IAM role across multiple AWS accounts.", rubric: "Quantified risk reduction and guardrails." },
+          { category: "Technical Deep-Dive", question: "How do KMS envelope encryption and ExternalId STS trust policies protect multi-tenant platforms?", rubric: "Prevents confused deputy and limits blast radius." },
+          { category: "System Design", question: "Design an automated CloudWatch -> Anomaly -> Approval workflow with zero-downtime safety floors.", rubric: "SQS decoupling + safety floor + immutable audit." },
+        ],
+        createdAt: hoursAgoIso(6),
+      },
+    ],
+  };
+  const getDemoProfile = () => JSON.parse(localStorage.getItem("cg_demo_profile_p13") || JSON.stringify(defaultProfileState));
+  const saveDemoProfile = (p) => localStorage.setItem("cg_demo_profile_p13", JSON.stringify(p));
+
   if (pathname.endsWith("/skills")) {
     return jsonResponse({
-      maturity: "Architect",
-      achievements: ["Zero-Trust Enforcer", "Cost Optimizer", "Multi-Tenant Guard"],
+      userId: DEMO_USER_EMAIL,
+      tenantId: DEMO_TENANT_ID,
+      maturity: "Proficient",
+      achievements: ["Security Champion", "Multi-Tenant Guard"],
       skills: [
-        { skill: "IAM Security", score: 92 },
-        { skill: "CloudWatch Ops", score: 88 },
-        { skill: "Cost Governance", score: 85 },
-        { skill: "Incident Response", score: 90 },
-        { skill: "Terraform IaC", score: 82 }
-      ]
+        { skill: "IAM & Security", level: "Expert", score: 92 },
+        { skill: "Monitoring & Observability", level: "Intermediate", score: 84 },
+        { skill: "Infrastructure as Code", level: "Intermediate", score: 85 },
+        { skill: "AWS Compute & Serverless", level: "Intermediate", score: 82 },
+        { skill: "Cloud Storage", level: "Intermediate", score: 78 },
+      ],
     });
   }
+
+  if (pathname.endsWith("/profile/resume")) {
+    const prof = getDemoProfile();
+    if (method === "POST") {
+      const body = parseBody(options);
+      const next = {
+        ...prof,
+        resumeData: {
+          ...prof.resumeData,
+          fileName: body.fileName || "uploaded_resume.txt",
+          textPreview: (body.resumeText || prof.resumeData.textPreview).slice(0, 400),
+          uploadedAt: nowIso(),
+        },
+      };
+      saveDemoProfile(next);
+      return jsonResponse({ userId: DEMO_USER_EMAIL, resumeData: next.resumeData });
+    }
+    return jsonResponse({ userId: DEMO_USER_EMAIL, resumeData: prof.resumeData });
+  }
+
+  if (pathname.endsWith("/profile/linkedin") && method === "POST") {
+    const body = parseBody(options);
+    const prof = getDemoProfile();
+    const next = {
+      ...prof,
+      linkedinData: {
+        headline: body.headline || prof.linkedinData.headline,
+        seniority: "Senior",
+        skills: ["AWS", "IAM & Security", "Python", "Infrastructure as Code"],
+      },
+    };
+    saveDemoProfile(next);
+    return jsonResponse({ userId: DEMO_USER_EMAIL, linkedinData: next.linkedinData });
+  }
+
+  if (pathname.endsWith("/profile/github") && method === "POST") {
+    const body = parseBody(options);
+    const prof = getDemoProfile();
+    const next = {
+      ...prof,
+      githubData: { ...prof.githubData, username: body.githubUsername || prof.githubData.username },
+    };
+    saveDemoProfile(next);
+    return jsonResponse({ userId: DEMO_USER_EMAIL, githubData: next.githubData });
+  }
+
+  if (pathname.endsWith("/profile/knowledge-graph")) {
+    const prof = getDemoProfile();
+    const growth = prof.verifiedGrowth || {};
+    const k8sVerified = Boolean(growth.Kubernetes?.verified);
+    const dockerVerified = Boolean(growth.Docker?.verified);
+    const nodes = [
+      { skill: "IAM & Security", level: "Expert", sources: ["AWS", "RESUME", "LINKEDIN"], verified: true, status: "VERIFIED", confidence: 92, evidence: ["AWS CloudTrail telemetry", "Resume skill match"] },
+      { skill: "Infrastructure as Code", level: "Intermediate", sources: ["GITHUB", "RESUME"], verified: true, status: "VERIFIED", confidence: 86, evidence: ["GitHub Terraform modules"] },
+      { skill: "AWS", level: "Intermediate", sources: ["GITHUB", "CERTIFICATION", "RESUME"], verified: true, status: "VERIFIED", confidence: 88, evidence: ["Verified certification & GitHub repos"] },
+      { skill: "Python", level: "Intermediate", sources: ["GITHUB", "RESUME"], verified: true, status: "VERIFIED", confidence: 84, evidence: ["GitHub Python repositories"] },
+      {
+        skill: "Kubernetes",
+        level: k8sVerified ? "Intermediate" : "Beginner",
+        sources: k8sVerified ? ["RESUME", "GROWTH_LAB"] : ["RESUME"],
+        verified: k8sVerified,
+        status: k8sVerified ? "VERIFIED" : "CLAIMED_UNVERIFIED",
+        confidence: k8sVerified ? 80 : 35,
+        evidence: [k8sVerified ? "Verified via Growth Loop lab" : "Claimed on Resume (awaiting lab verification)"],
+      },
+      ...(dockerVerified
+        ? [{ skill: "Docker", level: "Intermediate", sources: ["GROWTH_LAB"], verified: true, status: "VERIFIED", confidence: 78, evidence: ["Verified via Growth Loop lab"] }]
+        : []),
+    ];
+    const verifiedCount = nodes.filter((n) => n.verified).length;
+    return jsonResponse({
+      userId: DEMO_USER_EMAIL,
+      nodes,
+      summary: { totalSkills: nodes.length, verifiedCount, claimedUnverifiedCount: nodes.length - verifiedCount },
+    });
+  }
+
+  if (pathname.endsWith("/profile/verify-growth") && method === "POST") {
+    const body = parseBody(options);
+    const skill = searchParams.get("skill") || body.skill || "Kubernetes";
+    const prof = getDemoProfile();
+    const next = {
+      ...prof,
+      verifiedGrowth: { ...(prof.verifiedGrowth || {}), [skill]: { verified: true, verifiedAt: nowIso() } },
+    };
+    saveDemoProfile(next);
+    const verifiedCnt = 4 + Object.keys(next.verifiedGrowth).length;
+    return jsonResponse({
+      userId: DEMO_USER_EMAIL,
+      skill,
+      verified: true,
+      careerScore: Math.min(99, 68 + Object.keys(next.verifiedGrowth).length * 7),
+      verifiedCount: verifiedCnt,
+    });
+  }
+
   if (pathname.endsWith("/career")) {
+    const prof = getDemoProfile();
+    const growthBonus = Object.keys(prof.verifiedGrowth || {}).length * 6;
+    const baseArch = Math.min(99, 86 + growthBonus);
+    const baseDevops = Math.min(99, 78 + growthBonus);
+    const target = searchParams.get("targetRole") || "cloud-security-architect";
+    const matchPercent = target === "senior-devops" ? baseDevops : baseArch;
     return jsonResponse({
+      targetRole: target,
+      targetRoleTitle: target === "senior-devops" ? "Senior DevOps Engineer" : "Cloud Security Architect",
+      matchPercent,
+      salaryRange: target === "senior-devops" ? "$145,000 - $188,000 USD" : "$168,000 - $222,000 USD",
+      prepTimeEstimate: growthBonus > 0 ? "Ready Now" : "2-4 weeks",
+      strongSkills: ["IAM & Security", "Infrastructure as Code", "AWS", ...Object.keys(prof.verifiedGrowth || {})],
+      weakSkills: prof.verifiedGrowth?.Kubernetes ? [] : ["Kubernetes"],
+      missingSkills: prof.verifiedGrowth?.Docker ? [] : ["Docker"],
+      applyLinks: [{ platform: "LinkedIn Jobs", url: "https://www.linkedin.com/jobs/search/?keywords=Cloud%20Security%20Architect" }],
+      knowledgeGraphBacked: true,
       career_paths: [
-        { title: "Cloud Security Architect", match: 93, readiness: "High", salary_range: "$165k – $210k" },
-        { title: "Principal DevSecOps Engineer", match: 88, readiness: "High", salary_range: "$155k – $195k" }
-      ]
+        { roleId: "cloud-security-architect", title: "Cloud Security Architect", match: baseArch, matchPercent: baseArch, readiness: "High", salary_range: "$168k - $222k" },
+        { roleId: "senior-devops", title: "Senior DevOps Engineer", match: baseDevops, matchPercent: baseDevops, readiness: "High", salary_range: "$145k - $188k" },
+      ],
     });
   }
-  if (pathname.endsWith("/roadmap")) {
+
+  if (pathname.endsWith("/market/intelligence")) {
+    const role = searchParams.get("targetRole") || "cloud-security-architect";
+    const loc = (searchParams.get("location") || "US").toUpperCase();
+    const salaryMap = {
+      US: role === "senior-devops" ? "$145,000 - $188,000 USD" : "$168,000 - $222,000 USD",
+      IN: role === "senior-devops" ? "₹2,800,000 - ₹4,400,000 INR" : "₹3,400,000 - ₹5,600,000 INR",
+      EU: role === "senior-devops" ? "€95,000 - €130,000 EUR" : "€112,000 - €152,000 EUR",
+    };
     return jsonResponse({
+      roleId: role,
+      location: loc,
+      market: {
+        roleId: role,
+        location: loc,
+        salaryRange: salaryMap[loc] || salaryMap.US,
+        demandTrendYoY: role === "cloud-security-architect" ? "+31% YoY" : "+22% YoY",
+        openRolesEstimate: loc === "US" ? 9400 : loc === "IN" ? 5200 : 4800,
+        certificationROI: [
+          { cert: "AWS Certified Security - Specialty", avgLift: "+18%", demandIndex: 96 },
+          { cert: "AWS Certified Solutions Architect - Associate", avgLift: "+14%", demandIndex: 94 },
+        ],
+      },
+    });
+  }
+
+  if (pathname.endsWith("/profile/mentor-session")) {
+    const prof = getDemoProfile();
+    if (method === "POST") {
+      const body = parseBody(options);
+      const session = {
+        sessionId: `MNT-${Date.now().toString().slice(-5)}`,
+        persona: body.persona || "Security Engineer",
+        targetRole: body.targetRole || "cloud-security-architect",
+        question: body.question || "",
+        feedback: `${body.persona || "Security Engineer"} Advice: Prioritize closing unverified claims via Growth Loop labs and automating IAM permission boundaries.`,
+        actionItems: ["Verify remaining CLAIMED_UNVERIFIED skills", "Complete 1 System Design mock session"],
+        createdAt: nowIso(),
+      };
+      const next = { ...prof, mentorSessions: [session, ...(prof.mentorSessions || [])] };
+      saveDemoProfile(next);
+      return jsonResponse({ userId: DEMO_USER_EMAIL, session });
+    }
+    return jsonResponse({ userId: DEMO_USER_EMAIL, sessions: prof.mentorSessions || [] });
+  }
+
+  if (pathname.endsWith("/profile/interview-prep") && method === "POST") {
+    const body = parseBody(options);
+    const prof = getDemoProfile();
+    const focus = body.focusSkill || "IAM & Security";
+    const session = {
+      sessionId: `INT-${Date.now().toString().slice(-5)}`,
+      targetRole: body.targetRole || "cloud-security-architect",
+      focusSkill: focus,
+      questions: [
+        { category: "STAR Behavioral", question: `Tell me about resolving a critical cloud exposure involving ${focus}.`, rubric: "Situation, risk quantification, automated guardrail." },
+        { category: "Technical Deep-Dive", question: `How do you validate ${focus} controls across multi-tenant environments?`, rubric: "Least privilege & automated tests." },
+        { category: "System Design", question: "Design an approval-gated autonomous cloud remediation pipeline.", rubric: "Event-driven queue + safety floor." },
+      ],
+      createdAt: nowIso(),
+    };
+    const next = { ...prof, interviewSessions: [session, ...(prof.interviewSessions || [])] };
+    saveDemoProfile(next);
+    return jsonResponse({ userId: DEMO_USER_EMAIL, session });
+  }
+
+  if (pathname.endsWith("/profile/interview-sessions")) {
+    const prof = getDemoProfile();
+    return jsonResponse({ userId: DEMO_USER_EMAIL, sessions: prof.interviewSessions || [] });
+  }
+
+  if (pathname.endsWith("/profile/certifications")) {
+    const prof = getDemoProfile();
+    if (method === "POST") {
+      const body = parseBody(options);
+      const certEntry = {
+        certId: `CERT-${Date.now().toString().slice(-4)}`,
+        name: body.name || "AWS Certification",
+        provider: body.provider || "AWS",
+        status: "EARNED",
+      };
+      const next = { ...prof, certifications: [...(prof.certifications || []), certEntry] };
+      saveDemoProfile(next);
+      return jsonResponse({ userId: DEMO_USER_EMAIL, certification: certEntry, certifications: next.certifications });
+    }
+    return jsonResponse({ userId: DEMO_USER_EMAIL, certifications: prof.certifications || [] });
+  }
+
+  if (pathname.endsWith("/profile/learning-progress")) {
+    const prof = getDemoProfile();
+    const extraGrowth = Object.keys(prof.verifiedGrowth || {}).length;
+    const score = Math.min(99, 80 + extraGrowth * 6);
+    return jsonResponse({
+      userId: DEMO_USER_EMAIL,
+      careerScore: score,
+      verifiedSkillsCount: 4 + extraGrowth,
+      claimedUnverifiedCount: prof.verifiedGrowth?.Kubernetes ? 0 : 1,
+      certsCount: (prof.certifications || []).length,
+      interviewCount: (prof.interviewSessions || []).length,
+      mentorCount: (prof.mentorSessions || []).length,
+      growthStreakDays: 3 + extraGrowth * 2,
+      achievements: [
+        { id: "ach_first_source", title: "Profile Signal Connected", rarity: "COMMON", criteria: "Sync at least 1 skill source", earned: true },
+        { id: "ach_zero_trust", title: "Zero-Trust Practitioner", rarity: "RARE", criteria: "Verify IAM & Security capability", earned: true },
+        { id: "ach_iac_master", title: "Infrastructure as Code Architect", rarity: "RARE", criteria: "Verify Terraform capability", earned: true },
+        { id: "ach_full_guardian", title: "Full-Spectrum Cloud Guardian", rarity: "EPIC", criteria: "Verify >= 4 skills & complete mentor/interview prep", earned: true },
+      ],
+    });
+  }
+
+  if (pathname.endsWith("/roadmap") || pathname.endsWith("/profile/roadmap")) {
+    return jsonResponse({
+      daily: [
+        { id: "day-1", title: "Verify Kubernetes RBAC lab in sandbox", estimatedMinutes: 35, priority: "HIGH" },
+        { id: "day-2", title: "Review IAM least-privilege attack paths", estimatedMinutes: 25, priority: "MEDIUM" },
+      ],
+      weekly: [
+        { id: "week-1", focus: "Close Knowledge Graph unverified claims", deliverable: "Ship reproducible Terraform module + Verify Growth" },
+      ],
+      monthly: [
+        { id: "month-1", theme: "Security Specialty Certification & Architecture Readiness", milestone: "Achieve >= 85% verified match" },
+      ],
+      basedOnVelocity: { paceStatus: "ACCELERATING", weeklyHoursTarget: 6 },
       recommendations: [
         {
           title: "AWS Certified Security - Specialty",
-          provider: "AWS Training",
-          duration: "24 hours",
+          provider: "AWS",
+          duration: "40 hours",
           url: "https://aws.amazon.com/certification/certified-security-specialty/",
-          metadata: { roi: 9.5, market_demand: 9.8, salary_impact: "+18%" }
-        }
-      ]
+          metadata: { roi: 9, market_demand: 10, salary_impact: "Very High" },
+        },
+      ],
     });
   }
 

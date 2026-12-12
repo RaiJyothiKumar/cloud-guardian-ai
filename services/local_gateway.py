@@ -114,6 +114,16 @@ def _resolve_service_folder(path: str) -> Optional[str]:
         return "security_service_lambda"
     if clean.startswith("/settings"):
         return "settings-service"
+    if clean == "/skills" or clean.startswith("/skills/"):
+        return "skill_analysis_lambda"
+    if clean == "/career" or clean.startswith("/career/"):
+        return "career_intelligence_lambda"
+    if clean == "/roadmap" or clean.startswith("/roadmap/") or clean.startswith("/profile/roadmap"):
+        return "course_recommendation_lambda"
+    if clean.startswith("/profile"):
+        return "profile_intelligence_lambda"
+    if clean.startswith("/market"):
+        return "market_intelligence_lambda"
     if clean.startswith("/status") or clean.startswith("/dashboard-summary"):
         return "usage_service_lambda"
     return None

@@ -540,6 +540,122 @@ def run_smoke_suite(base_url: str) -> Tuple[List[Dict[str, Any]], bool]:
         record("Support Consent", "POST", "/settings/support-access", 0, False, "Skipped: sandbox user unavailable")
         record("Impersonate Allowed", "POST", "/admin/impersonate", 0, False, "Skipped: sandbox user unavailable")
 
+    # 16. Task 3.5.1: Restored Skill/Career/Roadmap & Profile Ingestion P.1-P.4
+    st_sk, sk_data, raw_sk = http_call(base_url, "GET", "/skills", token=token)
+    ok_sk = st_sk == 200 and isinstance(sk_data, dict) and isinstance(sk_data.get("skills"), list)
+    record("Skills Analysis", "GET", "/skills", st_sk, ok_sk, f"skills={len(sk_data.get('skills', []))}" if ok_sk else raw_sk[:80])
+
+    st_res_p, res_p_data, raw_res_p = http_call(
+        base_url,
+        "POST",
+        "/profile/resume",
+        token=token,
+        payload={
+            "fileName": "smoke_cv.txt",
+            "resumeText": "Senior Cloud Engineer with 5 years in AWS, Terraform, Kubernetes, and Python.",
+        },
+    )
+    ok_res_p = st_res_p == 200 and isinstance(res_p_data, dict) and "Kubernetes" in (res_p_data.get("resumeData") or {}).get("skills", [])
+    record("Profile Resume POST", "POST", "/profile/resume", st_res_p, ok_res_p, "Kubernetes extracted" if ok_res_p else raw_res_p[:80])
+
+    st_gh_p, gh_p_data, raw_gh_p = http_call(
+        base_url,
+        "POST",
+        "/profile/github",
+        token=token,
+        payload={
+            "githubUsername": "cloud-smoke-dev",
+            "repos": [
+                {"name": "infra-tf", "description": "AWS Terraform modules", "language": "HCL", "topics": ["aws", "terraform"]}
+            ],
+        },
+    )
+    ok_gh_p = st_gh_p == 200 and isinstance(gh_p_data, dict) and (gh_p_data.get("githubData") or {}).get("hasIaC") is True
+    record("Profile GitHub POST", "POST", "/profile/github", st_gh_p, ok_gh_p, "hasIaC=True" if ok_gh_p else raw_gh_p[:80])
+
+    st_li_p, li_p_data, raw_li_p = http_call(
+        base_url,
+        "POST",
+        "/profile/linkedin",
+        token=token,
+        payload={"headline": "Senior Cloud Architect", "linkedinText": "AWS security automation 6 years"},
+    )
+    ok_li_p = st_li_p == 200 and isinstance(li_p_data, dict) and bool((li_p_data.get("linkedinData") or {}).get("seniority"))
+    record("Profile LinkedIn POST", "POST", "/profile/linkedin", st_li_p, ok_li_p, f"seniority={(li_p_data.get('linkedinData') or {}).get('seniority')}" if ok_li_p else raw_li_p[:80])
+
+    st_kg, kg_data, raw_kg = http_call(base_url, "GET", "/profile/knowledge-graph", token=token)
+    kg_nodes = (kg_data.get("nodes") or []) if isinstance(kg_data, dict) else []
+    k8s_node = next((n for n in kg_nodes if n.get("skill") == "Kubernetes"), None)
+    ok_kg = st_kg == 200 and bool(k8s_node) and k8s_node.get("status") == "CLAIMED_UNVERIFIED"
+    record("Knowledge Graph (P.4)", "GET", "/profile/knowledge-graph", st_kg, ok_kg, f"nodes={len(kg_nodes)}, k8s=CLAIMED_UNVERIFIED" if ok_kg else raw_kg[:80])
+
+    st_cr, cr_data, raw_cr = http_call(base_url, "GET", "/career", token=token)
+    ok_cr = st_cr == 200 and isinstance(cr_data, dict) and isinstance(cr_data.get("career_paths"), list)
+    record("Career Intel", "GET", "/career", st_cr, ok_cr, f"paths={len(cr_data.get('career_paths', []))}" if ok_cr else raw_cr[:80])
+
+    st_rm, rm_data, raw_rm = http_call(base_url, "GET", "/roadmap", token=token)
+    ok_rm = st_rm == 200 and isinstance(rm_data, dict) and isinstance(rm_data.get("recommendations"), list)
+    record("Course Roadmap", "GET", "/roadmap", st_rm, ok_rm, f"recs={len(rm_data.get('recommendations', []))}" if ok_rm else raw_rm[:80])
+
+    # 17. Task 3.5.2: Career V2, Market Intel, Mentor, Interview Prep, Growth Loop, Roadmap V2, Learning Progress & Certs (P.5-P.13)
+    st_mkt, mkt_data, raw_mkt = http_call(base_url, "GET", "/market/intelligence?targetRole=senior-devops&location=US", token=token)
+    ok_mkt = st_mkt == 200 and isinstance(mkt_data, dict) and bool((mkt_data.get("market") or {}).get("salaryRange"))
+    record("Market Intel (P.6)", "GET", "/market/intelligence", st_mkt, ok_mkt, f"salary={(mkt_data.get('market') or {}).get('salaryRange')}" if ok_mkt else raw_mkt[:80])
+
+    st_mnt, mnt_data, raw_mnt = http_call(
+        base_url,
+        "POST",
+        "/profile/mentor-session",
+        token=token,
+        payload={"persona": "Security Engineer", "targetRole": "senior-devops", "question": "How to verify Terraform IAM modules?"},
+    )
+    ok_mnt = st_mnt == 200 and isinstance(mnt_data, dict) and (mnt_data.get("session") or {}).get("persona") == "Security Engineer"
+    record("Mentor Session (P.7)", "POST", "/profile/mentor-session", st_mnt, ok_mnt, f"id={(mnt_data.get('session') or {}).get('sessionId')}" if ok_mnt else raw_mnt[:80])
+
+    st_int, int_data, raw_int = http_call(
+        base_url,
+        "POST",
+        "/profile/interview-prep",
+        token=token,
+        payload={"targetRole": "senior-devops", "focusSkill": "Kubernetes"},
+    )
+    ok_int = st_int == 200 and isinstance(int_data, dict) and len((int_data.get("session") or {}).get("questions", [])) == 3
+    record("Interview Prep (P.8)", "POST", "/profile/interview-prep", st_int, ok_int, "3 Q&As generated" if ok_int else raw_int[:80])
+
+    st_ils, ils_data, raw_ils = http_call(base_url, "GET", "/profile/interview-sessions", token=token)
+    ok_ils = st_ils == 200 and isinstance(ils_data, dict) and len(ils_data.get("sessions", [])) >= 1
+    record("Interview History", "GET", "/profile/interview-sessions", st_ils, ok_ils, f"sessions={len(ils_data.get('sessions', []))}" if ok_ils else raw_ils[:80])
+
+    st_crt, crt_data, raw_crt = http_call(
+        base_url,
+        "POST",
+        "/profile/certifications",
+        token=token,
+        payload={"name": "AWS Certified Security - Specialty", "provider": "AWS", "status": "EARNED"},
+    )
+    ok_crt = st_crt == 200 and isinstance(crt_data, dict) and len(crt_data.get("certifications", [])) >= 1
+    record("Certifications (P.13)", "POST", "/profile/certifications", st_crt, ok_crt, f"count={len(crt_data.get('certifications', []))}" if ok_crt else raw_crt[:80])
+
+    st_c_before, c_before, _ = http_call(base_url, "GET", "/career?targetRole=senior-devops", token=token)
+    before_match = int(c_before.get("matchPercent", 0)) if isinstance(c_before, dict) else 0
+
+    st_gr, gr_data, raw_gr = http_call(base_url, "POST", "/profile/verify-growth?skill=Docker", token=token, payload={})
+    ok_gr = st_gr == 200 and isinstance(gr_data, dict) and gr_data.get("verified") is True
+    record("Verify Growth (P.9)", "POST", "/profile/verify-growth", st_gr, ok_gr, f"score={gr_data.get('careerScore')}" if ok_gr else raw_gr[:80])
+
+    st_c_after, c_after, raw_c_after = http_call(base_url, "GET", "/career?targetRole=senior-devops", token=token)
+    after_match = int(c_after.get("matchPercent", 0)) if isinstance(c_after, dict) else 0
+    ok_c_v2 = st_c_after == 200 and isinstance(c_after, dict) and c_after.get("knowledgeGraphBacked") is True and after_match >= before_match
+    record("Career V2 (P.5)", "GET", "/career", st_c_after, ok_c_v2, f"match {before_match}%->{after_match}%" if ok_c_v2 else raw_c_after[:80])
+
+    st_prm, prm_data, raw_prm = http_call(base_url, "GET", "/profile/roadmap", token=token)
+    ok_prm = st_prm == 200 and isinstance(prm_data, dict) and len(prm_data.get("daily", [])) >= 1 and len(prm_data.get("monthly", [])) >= 1
+    record("Rolling Roadmap (P.10)", "GET", "/profile/roadmap", st_prm, ok_prm, f"daily={len(prm_data.get('daily', []))}" if ok_prm else raw_prm[:80])
+
+    st_lp, lp_data, raw_lp = http_call(base_url, "GET", "/profile/learning-progress", token=token)
+    ok_lp = st_lp == 200 and isinstance(lp_data, dict) and len(lp_data.get("achievements", [])) >= 1
+    record("Learning Progress", "GET", "/profile/learning-progress", st_lp, ok_lp, f"score={lp_data.get('careerScore')}" if ok_lp else raw_lp[:80])
+
     all_passed = all(r["result"] == "PASS" for r in results)
     return results, all_passed
 

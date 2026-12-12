@@ -143,6 +143,11 @@ TABLE_DEFINITIONS = [
         "KeySchema": [{"AttributeName": "actorEmail", "KeyType": "HASH"}, {"AttributeName": "timestamp", "KeyType": "RANGE"}],
         "AttributeDefinitions": [{"AttributeName": "actorEmail", "AttributeType": "S"}, {"AttributeName": "timestamp", "AttributeType": "S"}],
     },
+    {
+        "TableName": "cg_market_data",
+        "KeySchema": [{"AttributeName": "roleId", "KeyType": "HASH"}, {"AttributeName": "location", "KeyType": "RANGE"}],
+        "AttributeDefinitions": [{"AttributeName": "roleId", "AttributeType": "S"}, {"AttributeName": "location", "AttributeType": "S"}],
+    },
 ]
 
 
@@ -358,6 +363,45 @@ def seed_defaults(dynamodb):
                 }
             )
         )
+
+    market_table = dynamodb.Table("cg_market_data")
+    market_seeds = [
+        ("senior-devops", "US", "Senior DevOps Engineer", 145000, 188000, "USD", "+22% YoY", ["Infrastructure as Code", "CI/CD & DevOps", "Kubernetes", "Docker", "AWS"], 18400),
+        ("senior-devops", "IN", "Senior DevOps Engineer", 2800000, 4400000, "INR", "+26% YoY", ["Infrastructure as Code", "CI/CD & DevOps", "Kubernetes", "Docker", "AWS"], 12200),
+        ("senior-devops", "EU", "Senior DevOps Engineer", 95000, 130000, "EUR", "+19% YoY", ["Infrastructure as Code", "CI/CD & DevOps", "Kubernetes", "Docker", "AWS"], 9600),
+        ("cloud-security-architect", "US", "Cloud Security Architect", 168000, 222000, "USD", "+31% YoY", ["IAM & Security", "Infrastructure as Code", "VPC & Networking", "Monitoring & Observability", "AWS"], 9400),
+        ("cloud-security-architect", "IN", "Cloud Security Architect", 3400000, 5600000, "INR", "+34% YoY", ["IAM & Security", "Infrastructure as Code", "VPC & Networking", "Monitoring & Observability", "AWS"], 5200),
+        ("cloud-security-architect", "EU", "Cloud Security Architect", 112000, 152000, "EUR", "+27% YoY", ["IAM & Security", "Infrastructure as Code", "VPC & Networking", "Monitoring & Observability", "AWS"], 4800),
+        ("platform-engineer", "US", "Platform Engineer", 150000, 198000, "USD", "+25% YoY", ["Kubernetes", "Docker", "Infrastructure as Code", "Python", "CI/CD & DevOps"], 11500),
+        ("platform-engineer", "IN", "Platform Engineer", 3000000, 4800000, "INR", "+29% YoY", ["Kubernetes", "Docker", "Infrastructure as Code", "Python", "CI/CD & DevOps"], 7800),
+        ("platform-engineer", "EU", "Platform Engineer", 98000, 138000, "EUR", "+23% YoY", ["Kubernetes", "Docker", "Infrastructure as Code", "Python", "CI/CD & DevOps"], 6700),
+        ("sre-lead", "US", "Site Reliability Engineer Lead", 160000, 212000, "USD", "+21% YoY", ["Monitoring & Observability", "AWS Compute & Serverless", "Python", "Kubernetes", "CI/CD & DevOps"], 8300),
+        ("sre-lead", "IN", "Site Reliability Engineer Lead", 3300000, 5200000, "INR", "+24% YoY", ["Monitoring & Observability", "AWS Compute & Serverless", "Python", "Kubernetes", "CI/CD & DevOps"], 4900),
+        ("sre-lead", "EU", "Site Reliability Engineer Lead", 105000, 146000, "EUR", "+18% YoY", ["Monitoring & Observability", "AWS Compute & Serverless", "Python", "Kubernetes", "CI/CD & DevOps"], 4200),
+    ]
+    for r_id, loc, title, s_min, s_max, curr, trend, req_sk, open_roles in market_seeds:
+        if "Item" not in market_table.get_item(Key={"roleId": r_id, "location": loc}):
+            sym = "$" if curr == "USD" else "₹" if curr == "INR" else "€"
+            market_table.put_item(
+                Item={
+                    "roleId": r_id,
+                    "location": loc,
+                    "title": title,
+                    "salaryMin": s_min,
+                    "salaryMax": s_max,
+                    "currency": curr,
+                    "salaryRange": f"{sym}{s_min:,} - {sym}{s_max:,} {curr}",
+                    "demandTrendYoY": trend,
+                    "topRequiredSkills": req_sk,
+                    "certificationROI": [
+                        {"cert": "AWS Certified Security - Specialty", "avgLift": "+18%", "demandIndex": 96},
+                        {"cert": "AWS Certified Solutions Architect - Associate", "avgLift": "+14%", "demandIndex": 94},
+                        {"cert": "HashiCorp Terraform Associate", "avgLift": "+11%", "demandIndex": 89},
+                    ],
+                    "openRolesEstimate": open_roles,
+                    "updatedAt": now_iso,
+                }
+            )
 
     print("=================================================================")
     print(f"[seed_local_db] Local Seeded Tenant : {DEFAULT_TENANT_ID}")

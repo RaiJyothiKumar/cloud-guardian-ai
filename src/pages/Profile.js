@@ -1,245 +1,442 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import MainLayout from "../layouts/MainLayout";
 import {
-  TrendingUp, Briefcase, GraduationCap,
-  DollarSign, Award, Target, BookOpen, ExternalLink
+  TrendingUp, Award, Flame, ShieldCheck
 } from "lucide-react";
-import { Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer } from 'recharts';
+import { Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer } from "recharts";
 import { ProfileSkeleton } from "../components/Skeleton";
 import { API_BASE as API } from "../config/api";
+import { toast } from "../components/Toast";
+import {
+  ResumeLinkedInTab,
+  GithubTab,
+  KnowledgeGraphTab,
+  CareerMatchTab,
+  MentorTab,
+  MarketTab,
+  InterviewPrepTab,
+  GrowthLoopTab,
+  RoadmapCertsTab,
+} from "../components/CareerCommandPanels";
+
+const PROFILE_TABS = [
+  { id: "overview", label: "Overview" },
+  { id: "resume", label: "Resume" },
+  { id: "github", label: "GitHub" },
+  { id: "knowledge-graph", label: "Knowledge Graph" },
+  { id: "career-match", label: "Career Match" },
+  { id: "mentor", label: "Mentor" },
+  { id: "market", label: "Market" },
+  { id: "interview-prep", label: "Interview Prep" },
+  { id: "growth-loop", label: "Growth Loop" },
+  { id: "roadmap", label: "Roadmap" },
+];
+
+async function apiJson(path, options = {}) {
+  const token = localStorage.getItem("token") || "";
+  const res = await fetch(`${API}${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+      ...(options.headers || {}),
+    },
+  });
+  const raw = await res.json().catch(() => ({}));
+  const data = typeof raw.body === "string" ? JSON.parse(raw.body) : raw.body || raw;
+  return { ok: res.ok, data };
+}
 
 function Profile() {
-  const [skills,      setSkills]      = useState([]);
-  const [careerPaths, setCareerPaths] = useState([]);
-  const [roadmap,     setRoadmap]     = useState([]);
-  const [achievements, setAchievements] = useState([]);
-  const [maturity,    setMaturity]    = useState("Novice");
-  const [loading,     setLoading]     = useState(true);
-  const [error,       setError]       = useState(false);
+  const [activeTab, setActiveTab] = useState("overview");
+  const [skills, setSkills] = useState([]);
+  const [maturity, setMaturity] = useState("Novice");
+  const [careerData, setCareerData] = useState(null);
+  const [knowledgeGraph, setKnowledgeGraph] = useState(null);
+  const [learningProgress, setLearningProgress] = useState(null);
+  const [roadmapData, setRoadmapData] = useState(null);
+  const [resumeData, setResumeData] = useState(null);
+  const [githubData, setGithubData] = useState(null);
+  const [linkedinData, setLinkedinData] = useState(null);
+  const [mentorSessions, setMentorSessions] = useState([]);
+  const [interviewSessions, setInterviewSessions] = useState([]);
+  const [certs, setCerts] = useState([]);
+  const [marketData, setMarketData] = useState(null);
+  const [selectedRole, setSelectedRole] = useState("cloud-security-architect");
+  const [marketLocation, setMarketLocation] = useState("US");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+
+  const loadAll = useCallback(async (roleArg = selectedRole, locArg = marketLocation) => {
+    try {
+      setError(false);
+      const user = JSON.parse(localStorage.getItem("cg_user") || "{}");
+      const token = localStorage.getItem("token");
+      if (!user.email || !token) {
+        setError(true);
+        setLoading(false);
+        return;
+      }
+
+      const [sk, car, kg, lp, rm, resInfo, mnt, intSess, certRes, mkt] = await Promise.all([
+        apiJson(`/skills?userId=${encodeURIComponent(user.email)}`),
+        apiJson(`/career?targetRole=${encodeURIComponent(roleArg)}&location=${encodeURIComponent(locArg)}`),
+        apiJson("/profile/knowledge-graph"),
+        apiJson("/profile/learning-progress"),
+        apiJson(`/profile/roadmap?targetRole=${encodeURIComponent(roleArg)}`),
+        apiJson("/profile/resume"),
+        apiJson("/profile/mentor-session"),
+        apiJson("/profile/interview-sessions"),
+        apiJson("/profile/certifications"),
+        apiJson(`/market/intelligence?targetRole=${encodeURIComponent(roleArg)}&location=${encodeURIComponent(locArg)}`),
+      ]);
+
+      if (sk.ok) {
+        setSkills(sk.data.skills || []);
+        setMaturity(sk.data.maturity || "Novice");
+      }
+      if (car.ok) setCareerData(car.data);
+      if (kg.ok) setKnowledgeGraph(kg.data);
+      if (lp.ok) setLearningProgress(lp.data);
+      if (rm.ok) setRoadmapData(rm.data);
+      if (resInfo.ok) setResumeData(resInfo.data.resumeData || null);
+      if (mnt.ok) setMentorSessions(mnt.data.sessions || []);
+      if (intSess.ok) setInterviewSessions(intSess.data.sessions || []);
+      if (certRes.ok) setCerts(certRes.data.certifications || []);
+      if (mkt.ok) setMarketData(mkt.data);
+    } catch (_) {
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedRole, marketLocation]);
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        setLoading(true);
-        setError(false);
+    loadAll();
+  }, [loadAll]);
 
-        const user  = JSON.parse(localStorage.getItem("cg_user") || "{}");
-        const token = localStorage.getItem("token");
-        const email = user.email;
+  const handleUploadResume = async (payload) => {
+    setBusy(true);
+    const { ok, data } = await apiJson("/profile/resume", { method: "POST", body: JSON.stringify(payload) });
+    if (ok) {
+      setResumeData(data.resumeData);
+      toast.success("Resume Parsed", `${(data.resumeData?.skills || []).length} skills indexed into Knowledge Graph.`);
+      await loadAll();
+    } else {
+      toast.error("Resume Failed", data.message || "Could not parse resume.");
+    }
+    setBusy(false);
+  };
 
-        if (!email || !token) { setError(true); setLoading(false); return; }
+  const handleSaveLinkedin = async (payload) => {
+    setBusy(true);
+    const { ok, data } = await apiJson("/profile/linkedin", { method: "POST", body: JSON.stringify(payload) });
+    if (ok) {
+      setLinkedinData(data.linkedinData);
+      toast.success("LinkedIn Analyzed", `Detected seniority: ${data.linkedinData?.seniority || "Associate"}`);
+      await loadAll();
+    } else {
+      toast.error("LinkedIn Failed", data.message || "Could not parse profile.");
+    }
+    setBusy(false);
+  };
 
-        const headers = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
+  const handleAnalyzeGithub = async (username) => {
+    setBusy(true);
+    const { ok, data } = await apiJson("/profile/github", { method: "POST", body: JSON.stringify({ githubUsername: username }) });
+    if (ok) {
+      setGithubData(data.githubData);
+      toast.success("GitHub Synced", `${data.githubData?.repoCount ?? 0} repositories evaluated.`);
+      await loadAll();
+    } else {
+      toast.error("GitHub Failed", data.message || "Unable to analyze GitHub.");
+    }
+    setBusy(false);
+  };
 
-        const [resSkills, resCareer, resRoadmap] = await Promise.all([
-          fetch(`${API}/skills?userId=${email}`, { headers }).then(r => r.json()),
-          fetch(`${API}/career?userId=${email}`, { headers }).then(r => r.json()),
-          fetch(`${API}/roadmap`,                { headers }).then(r => r.json()),
-        ]);
+  const handleRunMentor = async (payload) => {
+    setBusy(true);
+    const { ok, data } = await apiJson("/profile/mentor-session", { method: "POST", body: JSON.stringify(payload) });
+    if (ok && data.session) {
+      setMentorSessions((prev) => [data.session, ...prev]);
+      toast.success(`${data.session.persona} Replied`, "Coaching guidance saved.");
+    } else {
+      toast.error("Mentor Error", data.message || "Unable to start mentor session.");
+    }
+    setBusy(false);
+  };
 
-        setSkills(resSkills.skills              || []);
-        setAchievements(resSkills.achievements  || []);
-        setMaturity(resSkills.maturity          || "Novice");
-        setCareerPaths(resCareer.career_paths   || []);
-        setRoadmap(resRoadmap.recommendations   || []);
-      } catch {
-        setError(true);
-      } finally {
-        setLoading(false);
-      }
-    };
-    load();
-  }, []);
+  const handleGenerateInterview = async (payload) => {
+    setBusy(true);
+    const { ok, data } = await apiJson("/profile/interview-prep", { method: "POST", body: JSON.stringify(payload) });
+    if (ok && data.session) {
+      setInterviewSessions((prev) => [data.session, ...prev]);
+      toast.success("Interview Pack Ready", "Generated STAR, Technical, and System Design questions.");
+    } else {
+      toast.error("Interview Error", data.message || "Unable to generate interview prep.");
+    }
+    setBusy(false);
+  };
 
-  if (loading) return (
-    <MainLayout active="profile">
-      <ProfileSkeleton />
-    </MainLayout>
-  );
+  const handleVerifyGrowth = async (skill) => {
+    setBusy(true);
+    const { ok, data } = await apiJson(`/profile/verify-growth?skill=${encodeURIComponent(skill)}`, {
+      method: "POST",
+      body: JSON.stringify({ skill }),
+    });
+    if (ok) {
+      toast.success("Skill Verified", `${data.skill} promoted to VERIFIED. Career score: ${data.careerScore}%`);
+      await loadAll();
+    } else {
+      toast.error("Verification Failed", data.message || "Unable to verify skill.");
+    }
+    setBusy(false);
+  };
 
-  if (error) return (
-    <MainLayout active="profile">
-      <div className="page-loader">
-        <div className="panel loader-card" style={{ borderColor: "var(--red-border)" }}>
-          <Award size={34} className="red" style={{ margin: "0 auto 4px" }} />
-          <h2 style={{ color: "var(--red-soft)" }}>Profile Unavailable</h2>
-          <p className="metric-note">Unable to load skills data. Please try again later.</p>
+  const handleAddCert = async (payload) => {
+    setBusy(true);
+    const { ok, data } = await apiJson("/profile/certifications", { method: "POST", body: JSON.stringify(payload) });
+    if (ok) {
+      setCerts(data.certifications || []);
+      toast.success("Certification Added", payload.name);
+      await loadAll();
+    } else {
+      toast.error("Certification Failed", data.message || "Unable to add certification.");
+    }
+    setBusy(false);
+  };
+
+  const handleSelectRole = async (role) => {
+    setSelectedRole(role);
+    await loadAll(role, marketLocation);
+  };
+
+  const handleMarketFilter = async (role, loc) => {
+    setSelectedRole(role);
+    setMarketLocation(loc);
+    const { ok, data } = await apiJson(`/market/intelligence?targetRole=${encodeURIComponent(role)}&location=${encodeURIComponent(loc)}`);
+    if (ok) setMarketData(data);
+  };
+
+  if (loading) {
+    return (
+      <MainLayout active="profile">
+        <ProfileSkeleton />
+      </MainLayout>
+    );
+  }
+
+  if (error) {
+    return (
+      <MainLayout active="profile">
+        <div className="page-loader">
+          <div className="panel loader-card" style={{ borderColor: "var(--red-border)" }}>
+            <Award size={34} className="red" style={{ margin: "0 auto 4px" }} />
+            <h2 style={{ color: "var(--red-soft)" }}>Profile Unavailable</h2>
+            <p className="metric-note">Unable to load skills intelligence data. Please sign in and retry.</p>
+          </div>
         </div>
-      </div>
-    </MainLayout>
-  );
+      </MainLayout>
+    );
+  }
+
+  const achievements = learningProgress?.achievements || [];
+  const careerScore = learningProgress?.careerScore ?? careerData?.matchPercent ?? 0;
 
   return (
     <MainLayout active="profile">
-
       {/* ── Header ──────────────────────────────── */}
       <header className="page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 16 }}>
         <div>
-          <p className="eyebrow">Career Intelligence</p>
+          <p className="eyebrow">Career Command Center (Module P.1–P.13)</p>
           <h1 className="page-title">Skills Intel</h1>
           <p className="page-copy">
-            AI-driven analysis of your cloud infrastructure experience mapped to industry career paths,
-            salary benchmarks, and personalised learning recommendations.
+            Multi-source Knowledge Graph combining AWS CloudTrail, GitHub engineering telemetry, resume signals, market benchmarks, and verified growth labs.
           </p>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 16px", background: "var(--surface-2)", borderRadius: 10, border: "1px solid var(--border)" }}>
-           <TrendingUp size={24} className="amber" />
-           <div>
-             <div style={{ fontSize: 18, fontWeight: 700, color: "var(--text)", lineHeight: 1.1 }}>{maturity}</div>
-             <div style={{ fontSize: 11, color: "var(--muted)", fontWeight: 600, textTransform: "uppercase" }}>Operational Maturity</div>
-           </div>
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", background: "var(--surface-2)", borderRadius: 10, border: "1px solid var(--border)" }}>
+            <TrendingUp size={20} className="green" />
+            <div>
+              <div style={{ fontSize: 17, fontWeight: 700, color: "var(--text)" }}>{careerScore}%</div>
+              <div style={{ fontSize: 10, color: "var(--muted)", fontWeight: 600, textTransform: "uppercase" }}>Career Score</div>
+            </div>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", background: "var(--surface-2)", borderRadius: 10, border: "1px solid var(--border)" }}>
+            <Flame size={20} className="amber" />
+            <div>
+              <div style={{ fontSize: 17, fontWeight: 700, color: "var(--text)" }}>{maturity}</div>
+              <div style={{ fontSize: 10, color: "var(--muted)", fontWeight: 600, textTransform: "uppercase" }}>Maturity</div>
+            </div>
+          </div>
         </div>
       </header>
 
-      {/* ── Skills + Career Paths ────────────────── */}
-      <section className="panel-grid" style={{ marginBottom: 24 }}>
+      {/* ── 10-Tab Career Command Navigation ────── */}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 22 }}>
+        {PROFILE_TABS.map((tab) => {
+          const isSelected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              style={{
+                padding: "8px 13px",
+                borderRadius: "var(--radius)",
+                border: `1px solid ${isSelected ? "rgba(59, 130, 246, 0.55)" : "var(--border)"}`,
+                background: isSelected ? "rgba(59, 130, 246, 0.16)" : "var(--surface)",
+                color: isSelected ? "#60a5fa" : "var(--muted)",
+                fontWeight: isSelected ? 700 : 600,
+                fontSize: 12,
+                cursor: "pointer",
+              }}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
 
-        {/* Cloud Skills */}
-        <div className="panel" style={{ display: "flex", flexDirection: "column" }}>
-          <h2 className="panel-title">
-            <TrendingUp size={18} className="blue" /> Cloud Competencies
-          </h2>
-
-          {skills.length === 0 ? (
-            <div className="empty-state" style={{ minHeight: 120, flex: 1 }}>
-              <p className="metric-note">No skills data available.</p>
+      {/* ── Active Tab Body ─────────────────────── */}
+      {activeTab === "overview" && (
+        <>
+          <section className="panel-grid" style={{ marginBottom: 24 }}>
+            <div className="panel" style={{ display: "flex", flexDirection: "column" }}>
+              <h2 className="panel-title">
+                <TrendingUp size={18} className="blue" /> Cloud Competencies Radar
+              </h2>
+              {skills.length === 0 ? (
+                <div className="empty-state" style={{ minHeight: 120, flex: 1 }}>
+                  <p className="metric-note">No AWS skill telemetry recorded yet.</p>
+                </div>
+              ) : (
+                <div style={{ width: "100%", height: 290, marginTop: 10 }}>
+                  <ResponsiveContainer minWidth={1}>
+                    <RadarChart cx="50%" cy="50%" outerRadius="75%" data={skills}>
+                      <PolarGrid stroke="var(--border)" />
+                      <PolarAngleAxis dataKey="skill" tick={{ fill: "var(--muted)", fontSize: 11 }} />
+                      <PolarRadiusAxis angle={30} domain={[0, 100]} tick={{ fill: "var(--muted)", fontSize: 10 }} />
+                      <Radar name="Score" dataKey="score" stroke="var(--blue)" fill="var(--blue)" fillOpacity={0.5} />
+                    </RadarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
             </div>
-          ) : (
-            <div style={{ width: "100%", height: 300, marginTop: 10 }}>
-              <ResponsiveContainer minWidth={1}>
-                <RadarChart cx="50%" cy="50%" outerRadius="75%" data={skills}>
-                  <PolarGrid stroke="var(--border)" />
-                  <PolarAngleAxis dataKey="skill" tick={{ fill: "var(--muted)", fontSize: 11 }} />
-                  <PolarRadiusAxis angle={30} domain={[0, 100]} tick={{ fill: "var(--muted)", fontSize: 10 }} />
-                  <Radar name="Score" dataKey="score" stroke="var(--blue)" fill="var(--blue)" fillOpacity={0.5} />
-                </RadarChart>
-              </ResponsiveContainer>
+
+            <div className="panel">
+              <h2 className="panel-title">
+                <ShieldCheck size={18} className="green" /> Verification &amp; Growth Telemetry
+              </h2>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 16 }}>
+                <div style={{ padding: 14, background: "var(--surface-2)", borderRadius: 8 }}>
+                  <span className="metric-note">Verified Skills</span>
+                  <div className="green" style={{ fontSize: 22, fontWeight: 700 }}>{knowledgeGraph?.summary?.verifiedCount ?? 0}</div>
+                </div>
+                <div style={{ padding: 14, background: "var(--surface-2)", borderRadius: 8 }}>
+                  <span className="metric-note">Claimed (Unverified)</span>
+                  <div className="amber" style={{ fontSize: 22, fontWeight: 700 }}>{knowledgeGraph?.summary?.claimedUnverifiedCount ?? 0}</div>
+                </div>
+                <div style={{ padding: 14, background: "var(--surface-2)", borderRadius: 8 }}>
+                  <span className="metric-note">Growth Streak</span>
+                  <div style={{ fontSize: 22, fontWeight: 700 }}>{learningProgress?.growthStreakDays ?? 1}d</div>
+                </div>
+                <div style={{ padding: 14, background: "var(--surface-2)", borderRadius: 8 }}>
+                  <span className="metric-note">Best Match ({careerData?.targetRoleTitle || "Target"})</span>
+                  <div className="blue" style={{ fontSize: 22, fontWeight: 700 }}>{careerData?.matchPercent ?? 0}%</div>
+                </div>
+              </div>
+              <p className="metric-note">
+                Certifications: {learningProgress?.certsCount ?? certs.length} | Interview Sets: {learningProgress?.interviewCount ?? interviewSessions.length} | Mentor Chats: {learningProgress?.mentorCount ?? mentorSessions.length}
+              </p>
             </div>
-          )}
-        </div>
+          </section>
 
-        {/* Career Paths */}
-        <div className="panel" style={{ display: "flex", flexDirection: "column" }}>
-          <h2 className="panel-title">
-            <Briefcase size={18} className="indigo" /> Career Path Matches
-          </h2>
-
-          {careerPaths.length === 0 ? (
-            <div className="empty-state" style={{ minHeight: 120, flex: 1 }}>
-              <p className="metric-note">No career path data available.</p>
-            </div>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-              {careerPaths.map((path, i) => (
-                <div key={i} style={{ background: "var(--surface-2)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "16px 18px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 10 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <Target size={15} className="indigo" style={{ flexShrink: 0 }} />
-                      <span style={{ fontWeight: 700, fontSize: 14, color: "var(--text)" }}>{path.title}</span>
-                    </div>
-                    <div style={{ display: "flex", gap: 6 }}>
-                        <span className="badge badge-green" style={{ flexShrink: 0 }}>{path.match}% match</span>
-                        {path.readiness && <span className={`badge ${path.readiness === 'High' ? 'badge-amber' : 'badge-muted'}`} style={{ flexShrink: 0 }}>{path.readiness} Readiness</span>}
-                    </div>
+          <section className="panel">
+            <h2 className="panel-title">
+              <Award size={18} className="amber" /> Verified Achievements Engine (P.12)
+            </h2>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(210px, 1fr))", gap: 12 }}>
+              {achievements.map((ach, idx) => (
+                <div
+                  key={idx}
+                  style={{
+                    padding: 14,
+                    border: `1px solid ${ach.earned ? "rgba(16, 185, 129, 0.45)" : "var(--border)"}`,
+                    borderRadius: 10,
+                    background: "var(--surface-2)",
+                    opacity: ach.earned ? 1 : 0.6,
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                    <span className={`badge ${ach.rarity === "EPIC" ? "badge-red" : ach.rarity === "RARE" ? "badge-amber" : "badge-green"}`}>
+                      {ach.rarity}
+                    </span>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: ach.earned ? "#34d399" : "var(--muted)" }}>
+                      {ach.earned ? "EARNED" : "LOCKED"}
+                    </span>
                   </div>
-
-                  <div className="progress-bar" style={{ marginBottom: 10 }}>
-                    <div
-                      className="progress-fill"
-                      style={{
-                        width: `${path.match}%`,
-                        background: `linear-gradient(90deg, var(--green), var(--blue))`,
-                      }}
-                    />
-                  </div>
-
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--text-2)" }}>
-                    <DollarSign size={13} className="green" />
-                    <span>Salary: <strong style={{ color: "var(--text)" }}>{path.salary_range}</strong></span>
-                  </div>
+                  <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>{ach.title}</div>
+                  <div style={{ fontSize: 11, color: "var(--muted)" }}>{ach.criteria}</div>
                 </div>
               ))}
             </div>
-          )}
-        </div>
-      </section>
+          </section>
+        </>
+      )}
 
-      {/* ── Badge Showcase ─────────────────────────── */}
-      <section className="panel" style={{ marginBottom: 24 }}>
-        <h2 className="panel-title">
-          <Award size={18} className="amber" /> Achievements
-        </h2>
-        <p className="metric-note" style={{ marginBottom: 16 }}>
-          Unlock badges by completing cloud automation tasks and maintaining strong security postures.
-        </p>
-        <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-          {achievements.length === 0 ? (
-            <p className="metric-note">Keep building on AWS to unlock operational achievements!</p>
-          ) : (
-            achievements.map((ach, i) => (
-              <div key={i} className="badge-card" style={{ flex: "1 1 120px", padding: 16, border: "1px solid var(--border)", borderRadius: 10, textAlign: "center", background: "var(--surface-2)" }}>
-                <Award size={32} className="green" style={{ margin: "0 auto 8px" }} />
-                <p style={{ fontSize: 13, fontWeight: 600, color: "var(--text)" }}>{ach}</p>
-              </div>
-            ))
-          )}
-        </div>
-      </section>
+      {activeTab === "resume" && (
+        <ResumeLinkedInTab
+          resumeData={resumeData}
+          linkedinData={linkedinData}
+          onUploadResume={handleUploadResume}
+          onSaveLinkedin={handleSaveLinkedin}
+          busy={busy}
+        />
+      )}
 
-      {/* ── Learning Roadmap ─────────────────────── */}
-      <section className="panel">
-        <h2 className="panel-title">
-          <GraduationCap size={18} className="blue" /> Learning Roadmap
-        </h2>
-        <p className="metric-note" style={{ marginBottom: 28 }}>
-          Recommended courses to bridge skill gaps and accelerate career progression.
-        </p>
+      {activeTab === "github" && (
+        <GithubTab githubData={githubData} onAnalyzeGithub={handleAnalyzeGithub} busy={busy} />
+      )}
 
-        {roadmap.length === 0 ? (
-          <div className="empty-state" style={{ minHeight: 120 }}>
-            <p className="metric-note">No roadmap recommendations available.</p>
-          </div>
-        ) : (
-          <div className="roadmap-timeline">
-            {roadmap.map((course, i) => (
-              <div key={i} className="roadmap-step">
-                <div className="roadmap-marker">{i + 1}</div>
+      {activeTab === "knowledge-graph" && (
+        <KnowledgeGraphTab knowledgeGraph={knowledgeGraph} />
+      )}
 
-                <div className="roadmap-card">
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 10, marginBottom: 8 }}>
-                    <h3 style={{ fontWeight: 700, fontSize: 15, color: "var(--text)", display: "flex", alignItems: "center", gap: 8 }}>
-                      <BookOpen size={15} className="blue" style={{ flexShrink: 0 }} />
-                      {course.title}
-                    </h3>
-                    <span className="badge badge-muted">{course.provider}</span>
-                  </div>
+      {activeTab === "career-match" && (
+        <CareerMatchTab careerData={careerData} selectedRole={selectedRole} onSelectRole={handleSelectRole} />
+      )}
 
-                  <p style={{ fontSize: 13, color: "var(--text-2)", marginBottom: 14 }}>
-                    Duration: <strong style={{ color: "var(--text)" }}>{course.duration}</strong>
-                  </p>
+      {activeTab === "mentor" && (
+        <MentorTab mentorSessions={mentorSessions} selectedRole={selectedRole} onRunMentor={handleRunMentor} busy={busy} />
+      )}
 
-                  {course.metadata && (
-                      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
-                          <span className="badge badge-muted">ROI: {course.metadata.roi}/10</span>
-                          <span className="badge badge-muted">Demand: {course.metadata.market_demand}/10</span>
-                          <span className="badge badge-muted">Salary Impact: {course.metadata.salary_impact}</span>
-                      </div>
-                  )}
+      {activeTab === "market" && (
+        <MarketTab marketData={marketData} role={selectedRole} location={marketLocation} onChangeFilter={handleMarketFilter} />
+      )}
 
-                  <button
-                    className="primary-btn"
-                    style={{ padding: "8px 16px", fontSize: 13 }}
-                    onClick={() => window.open(course.url || "#", "_blank", "noopener,noreferrer")}
-                  >
-                    <ExternalLink size={13} /> Enroll Now
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      {activeTab === "interview-prep" && (
+        <InterviewPrepTab
+          interviewSessions={interviewSessions}
+          selectedRole={selectedRole}
+          onGenerateInterview={handleGenerateInterview}
+          busy={busy}
+        />
+      )}
 
+      {activeTab === "growth-loop" && (
+        <GrowthLoopTab
+          knowledgeGraph={knowledgeGraph}
+          careerData={careerData}
+          onVerifyGrowth={handleVerifyGrowth}
+          busy={busy}
+        />
+      )}
+
+      {activeTab === "roadmap" && (
+        <RoadmapCertsTab roadmapData={roadmapData} certs={certs} onAddCert={handleAddCert} busy={busy} />
+      )}
     </MainLayout>
   );
 }
