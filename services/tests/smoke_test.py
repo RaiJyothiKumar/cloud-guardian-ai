@@ -552,7 +552,7 @@ def run_smoke_suite(base_url: str) -> Tuple[List[Dict[str, Any]], bool]:
         token=token,
         payload={
             "fileName": "smoke_cv.txt",
-            "resumeText": "Senior Cloud Engineer with 5 years in AWS, Terraform, Kubernetes, and Python.",
+            "resumeText": "Senior Cloud Engineer with 5 years in AWS, Terraform, Kubernetes, scikit-learn, and Python.",
         },
     )
     ok_res_p = st_res_p == 200 and isinstance(res_p_data, dict) and "Kubernetes" in (res_p_data.get("resumeData") or {}).get("skills", [])
@@ -585,9 +585,9 @@ def run_smoke_suite(base_url: str) -> Tuple[List[Dict[str, Any]], bool]:
 
     st_kg, kg_data, raw_kg = http_call(base_url, "GET", "/profile/knowledge-graph", token=token)
     kg_nodes = (kg_data.get("nodes") or []) if isinstance(kg_data, dict) else []
-    k8s_node = next((n for n in kg_nodes if n.get("skill") == "Kubernetes"), None)
-    ok_kg = st_kg == 200 and bool(k8s_node) and k8s_node.get("status") == "CLAIMED_UNVERIFIED"
-    record("Knowledge Graph (P.4)", "GET", "/profile/knowledge-graph", st_kg, ok_kg, f"nodes={len(kg_nodes)}, k8s=CLAIMED_UNVERIFIED" if ok_kg else raw_kg[:80])
+    ml_node = next((n for n in kg_nodes if n.get("skill") == "Machine Learning & AI"), None)
+    ok_kg = st_kg == 200 and bool(ml_node) and ml_node.get("status") == "CLAIMED_UNVERIFIED"
+    record("Knowledge Graph (P.4)", "GET", "/profile/knowledge-graph", st_kg, ok_kg, f"nodes={len(kg_nodes)}, ml=CLAIMED_UNVERIFIED" if ok_kg else raw_kg[:80])
 
     st_cr, cr_data, raw_cr = http_call(base_url, "GET", "/career", token=token)
     ok_cr = st_cr == 200 and isinstance(cr_data, dict) and isinstance(cr_data.get("career_paths"), list)

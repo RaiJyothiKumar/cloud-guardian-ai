@@ -1188,50 +1188,172 @@ export async function handleDemoRequest(url, options = {}) {
   const getDemoProfile = () => JSON.parse(localStorage.getItem("cg_demo_profile_p13") || JSON.stringify(defaultProfileState));
   const saveDemoProfile = (p) => localStorage.setItem("cg_demo_profile_p13", JSON.stringify(p));
 
+  const DEMO_SKILL_RULES = [
+    ["AWS", /\b(aws|amazon web services)\b/i],
+    ["IAM & Security", /\b(iam|security|rbac|zero[- ]trust|kms|waf|guardduty|soc2)\b/i],
+    ["Infrastructure as Code", /\b(terraform|cloudformation|cdk|pulumi|hcl|iac)\b/i],
+    ["Kubernetes", /\b(kubernetes|k8s|eks|helm)\b/i],
+    ["Docker", /\b(docker|containers?|ecs|fargate)\b/i],
+    ["Python", /\b(python|fastapi|django|flask|pytest)\b/i],
+    ["JavaScript / React", /\b(javascript|typescript|react|node\.?js|next\.?js)\b/i],
+    ["CI/CD & DevOps", /\b(ci\/cd|github actions|jenkins|gitlab ci|devops|gitops)\b/i],
+    ["Cloud Databases", /\b(dynamodb|rds|postgres|mysql|redis)\b/i],
+    ["AWS Compute & Serverless", /\b(ec2|lambda|serverless|api gateway|sqs|sns|eventbridge)\b/i],
+    ["VPC & Networking", /\b(vpc|subnet|route53|alb|elb|networking|dns)\b/i],
+    ["Monitoring & Observability", /\b(cloudwatch|prometheus|grafana|opentelemetry|cloudtrail)\b/i],
+    ["Cloud Storage", /\b(s3|ebs|efs|glacier)\b/i],
+  ];
+
+  const extractDemoEntities = (txt = "") => {
+    const skills = DEMO_SKILL_RULES.filter(([, re]) => re.test(txt)).map(([name]) => name);
+    const yrsMatch = String(txt).match(/(\d{1,2})\+?\s*(?:years?|yrs?)/i);
+    return {
+      skills,
+      experienceYears: yrsMatch ? Number(yrsMatch[1]) : 5,
+    };
+  };
+
+  const normalizeDemoSkill = (raw = "") => {
+    const s = String(raw).trim();
+    const map = {
+      terraform: "Infrastructure as Code",
+      iac: "Infrastructure as Code",
+      iam: "IAM & Security",
+      security: "IAM & Security",
+      "ci/cd": "CI/CD & DevOps",
+      devops: "CI/CD & DevOps",
+    };
+    return map[s.toLowerCase()] || s;
+  };
+
+  const computeDemoKnowledgeGraph = (prof) => {
+    const map = new Map();
+    const addEvidence = (skillName, src, level, ev) => {
+      const name = normalizeDemoSkill(skillName);
+      if (!name) return;
+      const key = name.toLowerCase();
+      if (!map.has(key)) {
+        map.set(key, { skill: name, level: level || "Beginner", sources: [], evidence: [] });
+      }
+      const node = map.get(key);
+      if (!node.sources.includes(src)) node.sources.push(src);
+      if (ev) node.evidence.push(ev);
+      if (level === "Expert") node.level = "Expert";
+      else if (level === "Intermediate" && node.level === "Beginner") node.level = "Intermediate";
+    };
+
+    addEvidence("IAM & Security", "AWS", "Expert", "AWS CloudTrail score 92");
+    addEvidence("Monitoring & Observability", "AWS", "Intermediate", "AWS CloudTrail score 84");
+    addEvidence("AWS Compute & Serverless", "AWS", "Intermediate", "AWS CloudTrail score 82");
+    addEvidence("Cloud Storage", "AWS", "Intermediate", "AWS CloudTrail score 78");
+
+    (prof.githubData?.verifiedSkills || []).forEach((s) =>
+      addEvidence(s, "GITHUB", "Intermediate", `GitHub user ${prof.githubData?.username || "demo"}`)
+    );
+    (prof.resumeData?.skills || []).forEach((s) =>
+      addEvidence(s, "RESUME", "Beginner", `Resume (${prof.resumeData?.fileName || "uploaded"})`)
+    );
+    (prof.linkedinData?.skills || []).forEach((s) =>
+      addEvidence(s, "LINKEDIN", "Beginner", "LinkedIn profile paste")
+    );
+    (prof.certifications || []).forEach((c) => {
+      if (c?.name && String(c.status || "EARNED").toUpperCase() === "EARNED") {
+        addEvidence("AWS", "CERTIFICATION", "Intermediate", c.name);
+      }
+    });
+    Object.entries(prof.verifiedGrowth || {}).forEach(([sk, info]) => {
+      if (info?.verified) addEvidence(sk, "GROWTH_LAB", "Intermediate", "Verified via Growth Loop lab");
+    });
+
+    const nodes = Array.from(map.values()).map((n) => {
+      const verified = n.sources.some((s) => ["AWS", "GITHUB", "CERTIFICATION", "GROWTH_LAB"].includes(s));
+      let conf = 0;
+      if (n.sources.includes("AWS")) conf += 45;
+      if (n.sources.includes("GITHUB")) conf += 35;
+      if (n.sources.includes("CERTIFICATION")) conf += 30;
+      if (n.sources.includes("GROWTH_LAB")) conf += 40;
+      if (n.sources.includes("RESUME")) conf += 15;
+      if (n.sources.includes("LINKEDIN")) conf += 10;
+      return {
+        skill: n.skill,
+        level: n.level,
+        sources: n.sources,
+        verified,
+        status: verified ? "VERIFIED" : "CLAIMED_UNVERIFIED",
+        confidence: Math.min(99, Math.max(25, conf)),
+        evidence: n.evidence,
+      };
+    });
+    nodes.sort((a, b) => Number(b.verified) - Number(a.verified) || b.confidence - a.confidence);
+    const verifiedCount = nodes.filter((n) => n.verified).length;
+    return {
+      userId: DEMO_USER_EMAIL,
+      nodes,
+      summary: { totalSkills: nodes.length, verifiedCount, claimedUnverifiedCount: nodes.length - verifiedCount },
+    };
+  };
+
   if (pathname.endsWith("/skills")) {
+    const prof = getDemoProfile();
+    const baseSkills = [
+      { skill: "IAM & Security", level: "Expert", score: 92 },
+      { skill: "Monitoring & Observability", level: "Intermediate", score: 84 },
+      { skill: "Infrastructure as Code", level: "Intermediate", score: 85 },
+      { skill: "AWS Compute & Serverless", level: "Intermediate", score: 82 },
+      { skill: "Cloud Storage", level: "Intermediate", score: 78 },
+    ];
+    const seen = new Set(baseSkills.map((s) => s.skill.toLowerCase()));
+    Object.entries(prof.verifiedGrowth || {}).forEach(([sk, info]) => {
+      if (info?.verified && !seen.has(sk.toLowerCase())) {
+        seen.add(sk.toLowerCase());
+        baseSkills.push({ skill: sk, level: "Intermediate", score: 82 });
+      }
+    });
     return jsonResponse({
       userId: DEMO_USER_EMAIL,
       tenantId: DEMO_TENANT_ID,
-      maturity: "Proficient",
+      maturity: baseSkills.length >= 6 ? "Advanced" : "Proficient",
       achievements: ["Security Champion", "Multi-Tenant Guard"],
-      skills: [
-        { skill: "IAM & Security", level: "Expert", score: 92 },
-        { skill: "Monitoring & Observability", level: "Intermediate", score: 84 },
-        { skill: "Infrastructure as Code", level: "Intermediate", score: 85 },
-        { skill: "AWS Compute & Serverless", level: "Intermediate", score: 82 },
-        { skill: "Cloud Storage", level: "Intermediate", score: 78 },
-      ],
+      skills: baseSkills,
     });
   }
 
   if (pathname.endsWith("/profile/resume")) {
     const prof = getDemoProfile();
     if (method === "POST") {
-      const body = parseBody(options);
+      const text = String(body.resumeText || body.text || prof.resumeData.textPreview || "");
+      const parsed = extractDemoEntities(text);
+      const nextSkills = parsed.skills.length ? parsed.skills : prof.resumeData.skills;
       const next = {
         ...prof,
         resumeData: {
           ...prof.resumeData,
           fileName: body.fileName || "uploaded_resume.txt",
-          textPreview: (body.resumeText || prof.resumeData.textPreview).slice(0, 400),
+          parsedSource: body.contentBase64 ? "LOCAL_DOCUMENT_PARSER" : "TEXT_PAYLOAD",
+          skills: nextSkills,
+          experienceYears: parsed.experienceYears,
+          textPreview: text.slice(0, 400),
           uploadedAt: nowIso(),
         },
       };
       saveDemoProfile(next);
-      return jsonResponse({ userId: DEMO_USER_EMAIL, resumeData: next.resumeData });
+      return jsonResponse({ userId: DEMO_USER_EMAIL, resumeData: next.resumeData, githubData: next.githubData, linkedinData: next.linkedinData });
     }
-    return jsonResponse({ userId: DEMO_USER_EMAIL, resumeData: prof.resumeData });
+    return jsonResponse({ userId: DEMO_USER_EMAIL, resumeData: prof.resumeData, githubData: prof.githubData, linkedinData: prof.linkedinData });
   }
 
   if (pathname.endsWith("/profile/linkedin") && method === "POST") {
-    const body = parseBody(options);
     const prof = getDemoProfile();
+    const raw = `${body.headline || ""} ${body.linkedinText || ""}`;
+    const parsed = extractDemoEntities(raw);
+    const seniority = /principal|staff|architect/i.test(raw) ? "Principal / Staff" : /senior/i.test(raw) ? "Senior" : "Mid-Level";
     const next = {
       ...prof,
       linkedinData: {
         headline: body.headline || prof.linkedinData.headline,
-        seniority: "Senior",
-        skills: ["AWS", "IAM & Security", "Python", "Infrastructure as Code"],
+        seniority,
+        skills: parsed.skills.length ? parsed.skills : ["AWS", "IAM & Security", "Python"],
+        experienceYears: parsed.experienceYears,
       },
     };
     saveDemoProfile(next);
@@ -1239,11 +1361,17 @@ export async function handleDemoRequest(url, options = {}) {
   }
 
   if (pathname.endsWith("/profile/github") && method === "POST") {
-    const body = parseBody(options);
     const prof = getDemoProfile();
+    const username = body.githubUsername || body.username || prof.githubData.username;
     const next = {
       ...prof,
-      githubData: { ...prof.githubData, username: body.githubUsername || prof.githubData.username },
+      githubData: {
+        ...prof.githubData,
+        username,
+        repoCount: username.length > 4 ? 7 : 4,
+        verifiedSkills: ["AWS", "Infrastructure as Code", "Python", "CI/CD & DevOps"],
+        analyzedAt: nowIso(),
+      },
     };
     saveDemoProfile(next);
     return jsonResponse({ userId: DEMO_USER_EMAIL, githubData: next.githubData });
@@ -1251,76 +1379,73 @@ export async function handleDemoRequest(url, options = {}) {
 
   if (pathname.endsWith("/profile/knowledge-graph")) {
     const prof = getDemoProfile();
-    const growth = prof.verifiedGrowth || {};
-    const k8sVerified = Boolean(growth.Kubernetes?.verified);
-    const dockerVerified = Boolean(growth.Docker?.verified);
-    const nodes = [
-      { skill: "IAM & Security", level: "Expert", sources: ["AWS", "RESUME", "LINKEDIN"], verified: true, status: "VERIFIED", confidence: 92, evidence: ["AWS CloudTrail telemetry", "Resume skill match"] },
-      { skill: "Infrastructure as Code", level: "Intermediate", sources: ["GITHUB", "RESUME"], verified: true, status: "VERIFIED", confidence: 86, evidence: ["GitHub Terraform modules"] },
-      { skill: "AWS", level: "Intermediate", sources: ["GITHUB", "CERTIFICATION", "RESUME"], verified: true, status: "VERIFIED", confidence: 88, evidence: ["Verified certification & GitHub repos"] },
-      { skill: "Python", level: "Intermediate", sources: ["GITHUB", "RESUME"], verified: true, status: "VERIFIED", confidence: 84, evidence: ["GitHub Python repositories"] },
-      {
-        skill: "Kubernetes",
-        level: k8sVerified ? "Intermediate" : "Beginner",
-        sources: k8sVerified ? ["RESUME", "GROWTH_LAB"] : ["RESUME"],
-        verified: k8sVerified,
-        status: k8sVerified ? "VERIFIED" : "CLAIMED_UNVERIFIED",
-        confidence: k8sVerified ? 80 : 35,
-        evidence: [k8sVerified ? "Verified via Growth Loop lab" : "Claimed on Resume (awaiting lab verification)"],
-      },
-      ...(dockerVerified
-        ? [{ skill: "Docker", level: "Intermediate", sources: ["GROWTH_LAB"], verified: true, status: "VERIFIED", confidence: 78, evidence: ["Verified via Growth Loop lab"] }]
-        : []),
-    ];
-    const verifiedCount = nodes.filter((n) => n.verified).length;
-    return jsonResponse({
-      userId: DEMO_USER_EMAIL,
-      nodes,
-      summary: { totalSkills: nodes.length, verifiedCount, claimedUnverifiedCount: nodes.length - verifiedCount },
-    });
+    return jsonResponse(computeDemoKnowledgeGraph(prof));
   }
 
   if (pathname.endsWith("/profile/verify-growth") && method === "POST") {
-    const body = parseBody(options);
-    const skill = searchParams.get("skill") || body.skill || "Kubernetes";
+    const rawSkill = searchParams.get("skill") || body.skill || "Kubernetes";
+    const skill = normalizeDemoSkill(rawSkill);
     const prof = getDemoProfile();
     const next = {
       ...prof,
       verifiedGrowth: { ...(prof.verifiedGrowth || {}), [skill]: { verified: true, verifiedAt: nowIso() } },
     };
     saveDemoProfile(next);
-    const verifiedCnt = 4 + Object.keys(next.verifiedGrowth).length;
+    const kg = computeDemoKnowledgeGraph(next);
     return jsonResponse({
       userId: DEMO_USER_EMAIL,
       skill,
       verified: true,
-      careerScore: Math.min(99, 68 + Object.keys(next.verifiedGrowth).length * 7),
-      verifiedCount: verifiedCnt,
+      careerScore: Math.min(99, 52 + kg.summary.verifiedCount * 8),
+      verifiedCount: kg.summary.verifiedCount,
     });
   }
 
   if (pathname.endsWith("/career")) {
     const prof = getDemoProfile();
-    const growthBonus = Object.keys(prof.verifiedGrowth || {}).length * 6;
-    const baseArch = Math.min(99, 86 + growthBonus);
-    const baseDevops = Math.min(99, 78 + growthBonus);
-    const target = searchParams.get("targetRole") || "cloud-security-architect";
-    const matchPercent = target === "senior-devops" ? baseDevops : baseArch;
+    const kg = computeDemoKnowledgeGraph(prof);
+    const verifiedSet = new Set(kg.nodes.filter((n) => n.verified).map((n) => n.skill));
+    const claimedSet = new Set(kg.nodes.filter((n) => !n.verified).map((n) => n.skill));
+    const roleSpecs = [
+      { roleId: "cloud-security-architect", title: "Cloud Security Architect", req: ["IAM & Security", "Infrastructure as Code", "VPC & Networking", "Monitoring & Observability", "AWS"], salaryRange: "$168,000 - $222,000 USD" },
+      { roleId: "senior-devops", title: "Senior DevOps Engineer", req: ["Infrastructure as Code", "CI/CD & DevOps", "Kubernetes", "Docker", "AWS"], salaryRange: "$145,000 - $188,000 USD" },
+      { roleId: "platform-engineer", title: "Platform Engineer", req: ["Kubernetes", "Docker", "Infrastructure as Code", "Python", "CI/CD & DevOps"], salaryRange: "$150,000 - $198,000 USD" },
+      { roleId: "sre-lead", title: "Site Reliability Engineer Lead", req: ["Monitoring & Observability", "AWS Compute & Serverless", "Python", "Kubernetes", "CI/CD & DevOps"], salaryRange: "$160,000 - $212,000 USD" },
+    ];
+    const paths = roleSpecs.map((r) => {
+      const strongSkills = r.req.filter((s) => verifiedSet.has(s));
+      const weakSkills = r.req.filter((s) => claimedSet.has(s) && !verifiedSet.has(s));
+      const missingSkills = r.req.filter((s) => !verifiedSet.has(s) && !claimedSet.has(s));
+      const matchPercent = Math.min(99, Math.max(45, 42 + strongSkills.length * 11 + weakSkills.length * 4 + (prof.certifications || []).length * 3));
+      const gaps = weakSkills.length + missingSkills.length;
+      return {
+        ...r,
+        match: matchPercent,
+        matchPercent,
+        readiness: matchPercent >= 80 ? "High" : "Medium",
+        salary_range: r.salaryRange,
+        strongSkills,
+        weakSkills,
+        missingSkills,
+        prepTimeEstimate: gaps === 0 ? "Ready Now" : `${gaps * 2}-${gaps * 3} weeks`,
+        applyLinks: [{ platform: "LinkedIn Jobs", url: `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(r.title)}` }],
+      };
+    });
+    paths.sort((a, b) => b.matchPercent - a.matchPercent);
+    const target = searchParams.get("targetRole") || paths[0].roleId;
+    const selected = paths.find((p) => p.roleId === target) || paths[0];
     return jsonResponse({
-      targetRole: target,
-      targetRoleTitle: target === "senior-devops" ? "Senior DevOps Engineer" : "Cloud Security Architect",
-      matchPercent,
-      salaryRange: target === "senior-devops" ? "$145,000 - $188,000 USD" : "$168,000 - $222,000 USD",
-      prepTimeEstimate: growthBonus > 0 ? "Ready Now" : "2-4 weeks",
-      strongSkills: ["IAM & Security", "Infrastructure as Code", "AWS", ...Object.keys(prof.verifiedGrowth || {})],
-      weakSkills: prof.verifiedGrowth?.Kubernetes ? [] : ["Kubernetes"],
-      missingSkills: prof.verifiedGrowth?.Docker ? [] : ["Docker"],
-      applyLinks: [{ platform: "LinkedIn Jobs", url: "https://www.linkedin.com/jobs/search/?keywords=Cloud%20Security%20Architect" }],
+      targetRole: selected.roleId,
+      targetRoleTitle: selected.title,
+      matchPercent: selected.matchPercent,
+      salaryRange: selected.salaryRange,
+      prepTimeEstimate: selected.prepTimeEstimate,
+      strongSkills: selected.strongSkills,
+      weakSkills: selected.weakSkills,
+      missingSkills: selected.missingSkills,
+      applyLinks: selected.applyLinks,
       knowledgeGraphBacked: true,
-      career_paths: [
-        { roleId: "cloud-security-architect", title: "Cloud Security Architect", match: baseArch, matchPercent: baseArch, readiness: "High", salary_range: "$168k - $222k" },
-        { roleId: "senior-devops", title: "Senior DevOps Engineer", match: baseDevops, matchPercent: baseDevops, readiness: "High", salary_range: "$145k - $188k" },
-      ],
+      career_paths: paths,
     });
   }
 
@@ -1413,39 +1538,46 @@ export async function handleDemoRequest(url, options = {}) {
 
   if (pathname.endsWith("/profile/learning-progress")) {
     const prof = getDemoProfile();
-    const extraGrowth = Object.keys(prof.verifiedGrowth || {}).length;
-    const score = Math.min(99, 80 + extraGrowth * 6);
+    const kg = computeDemoKnowledgeGraph(prof);
+    const verifiedNodes = kg.nodes.filter((n) => n.verified);
+    const verifiedLower = new Set(verifiedNodes.map((n) => n.skill.toLowerCase()));
+    const score = Math.min(99, 45 + verifiedNodes.length * 8 + (prof.certifications || []).length * 3);
     return jsonResponse({
       userId: DEMO_USER_EMAIL,
       careerScore: score,
-      verifiedSkillsCount: 4 + extraGrowth,
-      claimedUnverifiedCount: prof.verifiedGrowth?.Kubernetes ? 0 : 1,
+      verifiedSkillsCount: verifiedNodes.length,
+      claimedUnverifiedCount: kg.summary.claimedUnverifiedCount,
       certsCount: (prof.certifications || []).length,
       interviewCount: (prof.interviewSessions || []).length,
       mentorCount: (prof.mentorSessions || []).length,
-      growthStreakDays: 3 + extraGrowth * 2,
+      growthStreakDays: 3 + Object.keys(prof.verifiedGrowth || {}).length * 2,
       achievements: [
         { id: "ach_first_source", title: "Profile Signal Connected", rarity: "COMMON", criteria: "Sync at least 1 skill source", earned: true },
-        { id: "ach_zero_trust", title: "Zero-Trust Practitioner", rarity: "RARE", criteria: "Verify IAM & Security capability", earned: true },
-        { id: "ach_iac_master", title: "Infrastructure as Code Architect", rarity: "RARE", criteria: "Verify Terraform capability", earned: true },
-        { id: "ach_full_guardian", title: "Full-Spectrum Cloud Guardian", rarity: "EPIC", criteria: "Verify >= 4 skills & complete mentor/interview prep", earned: true },
+        { id: "ach_first_growth", title: "Verified Builder", rarity: "COMMON", criteria: "Verify at least 2 production or lab skills", earned: verifiedNodes.length >= 2 },
+        { id: "ach_zero_trust", title: "Zero-Trust Practitioner", rarity: "RARE", criteria: "Verify IAM & Security capability", earned: Array.from(verifiedLower).some((s) => s.includes("security") || s.includes("iam")) },
+        { id: "ach_iac_master", title: "Infrastructure as Code Architect", rarity: "RARE", criteria: "Verify Terraform capability", earned: Array.from(verifiedLower).some((s) => s.includes("infrastructure") || s.includes("terraform")) },
+        { id: "ach_cert_holder", title: "Certified Cloud Specialist", rarity: "RARE", criteria: "Earn at least 1 cloud certification", earned: (prof.certifications || []).length >= 1 },
+        { id: "ach_full_guardian", title: "Full-Spectrum Cloud Guardian", rarity: "EPIC", criteria: "Verify >= 4 skills & complete mentor/interview prep", earned: verifiedNodes.length >= 4 && ((prof.interviewSessions || []).length + (prof.mentorSessions || []).length) >= 1 },
       ],
     });
   }
 
   if (pathname.endsWith("/roadmap") || pathname.endsWith("/profile/roadmap")) {
+    const prof = getDemoProfile();
+    const kg = computeDemoKnowledgeGraph(prof);
+    const firstGap = kg.nodes.find((n) => !n.verified)?.skill || "Terraform & IAM Least-Privilege";
     return jsonResponse({
       daily: [
-        { id: "day-1", title: "Verify Kubernetes RBAC lab in sandbox", estimatedMinutes: 35, priority: "HIGH" },
+        { id: "day-1", title: `Verify hands-on lab: ${firstGap}`, estimatedMinutes: 35, priority: "HIGH" },
         { id: "day-2", title: "Review IAM least-privilege attack paths", estimatedMinutes: 25, priority: "MEDIUM" },
       ],
       weekly: [
-        { id: "week-1", focus: "Close Knowledge Graph unverified claims", deliverable: "Ship reproducible Terraform module + Verify Growth" },
+        { id: "week-1", focus: "Close Knowledge Graph unverified claims", deliverable: `Ship reproducible lab for ${firstGap} + Verify Growth` },
       ],
       monthly: [
         { id: "month-1", theme: "Security Specialty Certification & Architecture Readiness", milestone: "Achieve >= 85% verified match" },
       ],
-      basedOnVelocity: { paceStatus: "ACCELERATING", weeklyHoursTarget: 6 },
+      basedOnVelocity: { paceStatus: Object.keys(prof.verifiedGrowth || {}).length >= 1 ? "ACCELERATING" : "STEADY", weeklyHoursTarget: 6 },
       recommendations: [
         {
           title: "AWS Certified Security - Specialty",

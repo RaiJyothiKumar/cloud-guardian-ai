@@ -151,6 +151,7 @@ function AnimatedRoutes() {
           <Route path="/admin"     element={<ProtectedRoute><Admin /></ProtectedRoute>} />
           <Route path="/sessions"  element={<ProtectedRoute><Sessions /></ProtectedRoute>} />
           <Route path="/profile"   element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+          <Route path="/skills"    element={<ProtectedRoute><Profile /></ProtectedRoute>} />
           <Route path="/audit"     element={<ProtectedRoute><AuditTrail /></ProtectedRoute>} />
           <Route path="/api-keys"  element={<ProtectedRoute><ApiKeys /></ProtectedRoute>} />
           <Route path="/security"  element={<ProtectedRoute><Security /></ProtectedRoute>} />

@@ -403,6 +403,24 @@ def seed_defaults(dynamodb):
                 }
             )
 
+    skill_profiles_table = dynamodb.Table("cg_skill_profiles")
+    if "Item" not in skill_profiles_table.get_item(Key={"userId": DEFAULT_ADMIN_EMAIL}):
+        skill_profiles_table.put_item(
+            Item={
+                "userId": DEFAULT_ADMIN_EMAIL,
+                "tenantId": DEFAULT_TENANT_ID,
+                "skills": [
+                    {"skill": "IAM & Security", "level": "Expert", "score": 88},
+                    {"skill": "Monitoring & Observability", "level": "Intermediate", "score": 80},
+                    {"skill": "AWS Compute & Serverless", "level": "Intermediate", "score": 78},
+                    {"skill": "Cloud Storage", "level": "Intermediate", "score": 75},
+                ],
+                "achievements": ["Security Champion"],
+                "operational_maturity": "Proficient",
+                "last_analyzed": now_iso,
+            }
+        )
+
     print("=================================================================")
     print(f"[seed_local_db] Local Seeded Tenant : {DEFAULT_TENANT_ID}")
     print(f"[seed_local_db] Local Admin Email   : {DEFAULT_ADMIN_EMAIL}")

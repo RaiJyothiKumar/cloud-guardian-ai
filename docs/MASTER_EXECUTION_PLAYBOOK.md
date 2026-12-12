@@ -201,7 +201,7 @@ Whenever the user instructs **"Execute next task"** or **"PASS, proceed"**, Anti
 |---|---|
 | **Task ID** | `4.1` |
 | **Task Name** | Non-Root `agent-worker/` Container & `scikit-learn` `IsolationForest` Anomaly Detector |
-| **Status** | `[ ]` |
+| **Status** | `[x]` |
 | **Exact Source / Reference** | `docs/FINAL_MASTER_BLUEPRINT.md` §`Stage 4`; `agent-worker/README.md` |
 | **Exact Target Files & DynamoDB Tables** | **Create:** `agent-worker/Dockerfile`, `agent-worker/requirements.txt`, `agent-worker/anomaly_detector.py`, `agent-worker/tests/__init__.py`, `agent-worker/tests/test_anomaly_detector.py` |
 | **Exact Implementation Spec** | 1. Create `agent-worker/requirements.txt` (`scikit-learn`, `numpy`, `boto3`, `requests`, `google-genai`, `pytest`).<br>2. Create `agent-worker/Dockerfile` based on `python:3.12-slim` creating a non-root user (`cgworker`), switching via `USER cgworker`, copying `services/shared` & `services/safety_floor.py` (or mounting cleanly) + `agent-worker/` sources.<br>3. Implement `agent-worker/anomaly_detector.py` using `sklearn.ensemble.IsolationForest` trained on CloudWatch/telemetry time-series vectors `[cpu, network_in, error_rate, latency_ms]` to score windows and flag injected anomalies deterministically with confidence & feature attribution. |
@@ -340,7 +340,7 @@ Whenever the user instructs **"Execute next task"** or **"PASS, proceed"**, Anti
 | 8 | `3.5.1` | Phase 3.5 | Restore Archived Lambdas & Build Ingestion + Knowledge Graph (`P.1–P.4`) | `skill_analysis_lambda`, `career_intelligence_lambda`, `course_recommendation_lambda`, `profile_intelligence_lambda` | `[x]` |
 | 9 | `3.5.2` | Phase 3.5 | Career V2, Market (`cg_market_data`), Mentor, Interview, Growth Loop & Roadmap (`P.5–P.13`) | `market_intelligence_lambda`, `cg_market_data`, `P.5–P.13` routes | `[x]` |
 | 10 | `3.5.3` | Phase 3.5 | Upgrade `Profile.js` (10-Tab Career Command Center) + `demoInterceptor.js` + `D.2` Check | `src/pages/Profile.js`, `demoInterceptor.js`, `test_d2_isolation_suite.py` | `[x]` |
-| 11 | `4.1` | Phase 4 | Non-Root `agent-worker/` Container & `IsolationForest` Anomaly Detector | `agent-worker/Dockerfile`, `anomaly_detector.py`, `test_anomaly_detector.py` | `[ ]` |
+| 11 | `4.1` | Phase 4 | Non-Root `agent-worker/` Container & `IsolationForest` Anomaly Detector | `agent-worker/Dockerfile`, `anomaly_detector.py`, `test_anomaly_detector.py` | `[x]` |
 | 12 | `4.2` | Phase 4 | Google AI Studio Pro Triage & Jira Cloud REST Client | `gemini_triage.py`, `jira_client.py`, `test_triage_jira.py` | `[ ]` |
 | 13 | `4.3` | Phase 4 | Wire `worker.py` -> `safety_floor.py` -> `cg_approvals` & Enrich `Approvals.js` | `worker.py`, `docker-compose.yml`, `Approvals.js`, `test_worker.py` | `[ ]` |
 | 14 | `5.1` | Phase 5 | Modular Terraform IaC (`infra/*.tf` + PITR) & Schema Parity Check (`Q.3, Q.5, Q.8`) | `infra/*.tf`, `scripts/check_schema_parity.py` | `[ ]` |

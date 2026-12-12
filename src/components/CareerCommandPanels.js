@@ -310,19 +310,25 @@ export function CareerMatchTab({ careerData, selectedRole, onSelectRole }) {
         <div style={{ padding: 14, background: "var(--surface-2)", borderRadius: 8 }}>
           <strong style={{ fontSize: 12, color: "#34d399" }}>Verified Strong Skills</strong>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
-            {(careerData?.strongSkills || []).map((s, idx) => <span key={idx} className="badge badge-green">{s}</span>)}
+            {(careerData?.strongSkills || []).length > 0
+              ? careerData.strongSkills.map((s, idx) => <span key={idx} className="badge badge-green">{s}</span>)
+              : <span className="metric-note">No verified matches yet</span>}
           </div>
         </div>
         <div style={{ padding: 14, background: "var(--surface-2)", borderRadius: 8 }}>
           <strong style={{ fontSize: 12, color: "#fbbf24" }}>Unverified / Weak Skills</strong>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
-            {(careerData?.weakSkills || []).map((s, idx) => <span key={idx} className="badge badge-amber">{s}</span>)}
+            {(careerData?.weakSkills || []).length > 0
+              ? careerData.weakSkills.map((s, idx) => <span key={idx} className="badge badge-amber">{s}</span>)
+              : <span className="metric-note">None — all claims verified</span>}
           </div>
         </div>
         <div style={{ padding: 14, background: "var(--surface-2)", borderRadius: 8 }}>
           <strong style={{ fontSize: 12, color: "#f87171" }}>Missing Skills</strong>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
-            {(careerData?.missingSkills || []).map((s, idx) => <span key={idx} className="badge badge-red">{s}</span>)}
+            {(careerData?.missingSkills || []).length > 0
+              ? careerData.missingSkills.map((s, idx) => <span key={idx} className="badge badge-red">{s}</span>)
+              : <span className="metric-note">None — full role coverage</span>}
           </div>
         </div>
       </div>

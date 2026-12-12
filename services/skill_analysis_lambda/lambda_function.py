@@ -1,6 +1,7 @@
 """
 services/skill_analysis_lambda/lambda_function.py
 AWS CloudTrail Activity & Operational Maturity Analyzer (Tenant-Isolated).
+Preserves Growth Loop / GitHub / Certification verified skills across refreshes.
 """
 
 import datetime
@@ -17,6 +18,7 @@ from shared.aws_clients import (
 
 dynamodb = get_resource("dynamodb")
 table = dynamodb.Table("cg_skill_profiles")
+career_table = dynamodb.Table("cg_career_profiles")
 settings_table = dynamodb.Table("cg_settings")
 connections_table = dynamodb.Table("cg_aws_connections")
 
@@ -36,10 +38,16 @@ def _response(code, body):
     }
 
 
+def _boto3_key_eq(attr, val):
+    from boto3.dynamodb.conditions import Key
+
+    return Key(attr).eq(val)
+
+
 def get_tenant_role(tenant_id, email):
     try:
         res = connections_table.query(
-            KeyConditionExpression=boto3_key_eq("tenantId", tenant_id)
+            KeyConditionExpression=_boto3_key_eq("tenantId", tenant_id)
         )
         for item in res.get("Items", []):
             if item.get("roleArn"):
@@ -54,12 +62,6 @@ def get_tenant_role(tenant_id, email):
         except Exception:
             pass
     return None
-
-
-def boto3_key_eq(attr, val):
-    from boto3.dynamodb.conditions import Key
-
-    return Key(attr).eq(val)
 
 
 def analyze_aws_activity(user_id, role_arn):
@@ -160,6 +162,41 @@ def analyze_aws_activity(user_id, role_arn):
     return skills, achievements, maturity
 
 
+def _merge_verified_skills(user_id, tenant_id, aws_skills, existing_item, career_item):
+    merged = {}
+    for entry in aws_skills:
+        name = str(entry.get("skill") or "").strip()
+        if name:
+            merged[name.lower()] = dict(entry)
+
+    # Preserve previously stored/verified skills from cg_skill_profiles (except stale Cloud Foundation once richer signals exist)
+    for entry in (existing_item or {}).get("skills", []):
+        name = str(entry.get("skill") or "").strip()
+        if not name:
+            continue
+        low = name.lower()
+        existing_score = int(entry.get("score", 50) or 50)
+        if low not in merged or existing_score > int(merged[low].get("score", 0) or 0):
+            merged[low] = dict(entry)
+
+    # Blend verified skills from cg_career_profiles (GitHub & Growth Loop)
+    if career_item and (not career_item.get("tenantId") or career_item.get("tenantId") == tenant_id):
+        for sk in (career_item.get("githubData") or {}).get("verifiedSkills", []):
+            low = str(sk).strip().lower()
+            if low and low not in merged:
+                merged[low] = {"skill": sk, "level": "Intermediate", "score": 76}
+        for sk, info in (career_item.get("verifiedGrowth") or {}).items():
+            if isinstance(info, dict) and info.get("verified"):
+                low = str(sk).strip().lower()
+                if low and low not in merged:
+                    merged[low] = {"skill": sk, "level": "Intermediate", "score": 82}
+
+    result = list(merged.values())
+    if len(result) > 1 and "cloud foundation" in merged:
+        result = [s for s in result if str(s.get("skill", "")).lower() != "cloud foundation"]
+    return result or aws_skills
+
+
 @require_role("VIEWER")
 def lambda_handler(event, context):
     if str(event.get("httpMethod", "")).upper() == "OPTIONS":
@@ -186,15 +223,27 @@ def lambda_handler(event, context):
         if existing_self and existing_self.get("tenantId") and existing_self.get("tenantId") != tenant_id:
             return _response(403, {"message": "Tenant mismatch on skill profile"})
 
+        career_item = {}
+        try:
+            career_item = career_table.get_item(Key={"userId": user_id}).get("Item") or {}
+        except Exception:
+            pass
+
         role_arn = get_tenant_role(tenant_id, user_id)
-        skills, achievements, maturity = analyze_aws_activity(user_id, role_arn)
+        aws_skills, achievements, maturity = analyze_aws_activity(user_id, role_arn)
+        skills = _merge_verified_skills(user_id, tenant_id, aws_skills, existing_self, career_item)
+
+        if len(skills) >= 4 and maturity == "Novice":
+            maturity = "Proficient"
+
+        merged_achievements = list(dict.fromkeys(list((existing_self or {}).get("achievements", [])) + achievements))
 
         table.put_item(
             Item={
                 "userId": user_id,
                 "tenantId": tenant_id,
                 "skills": skills,
-                "achievements": achievements,
+                "achievements": merged_achievements,
                 "operational_maturity": maturity,
                 "last_analyzed": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
             }
@@ -206,7 +255,7 @@ def lambda_handler(event, context):
                 "userId": user_id,
                 "tenantId": tenant_id,
                 "skills": skills,
-                "achievements": achievements,
+                "achievements": merged_achievements,
                 "maturity": maturity,
             },
         )

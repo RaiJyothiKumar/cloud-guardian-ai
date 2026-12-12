@@ -191,6 +191,8 @@ def _handle_resume(method, body, user_id, tenant_id):
                 "userId": user_id,
                 "tenantId": tenant_id,
                 "resumeData": profile.get("resumeData"),
+                "githubData": profile.get("githubData"),
+                "linkedinData": profile.get("linkedinData"),
                 "updatedAt": profile.get("updatedAt"),
             },
         )

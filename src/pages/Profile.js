@@ -72,15 +72,16 @@ function Profile() {
     try {
       setError(false);
       const user = JSON.parse(localStorage.getItem("cg_user") || "{}");
+      const email = String(user.email || localStorage.getItem("email") || "").toLowerCase().trim();
       const token = localStorage.getItem("token");
-      if (!user.email || !token) {
+      if (!email || !token) {
         setError(true);
         setLoading(false);
         return;
       }
 
       const [sk, car, kg, lp, rm, resInfo, mnt, intSess, certRes, mkt] = await Promise.all([
-        apiJson(`/skills?userId=${encodeURIComponent(user.email)}`),
+        apiJson(`/skills?userId=${encodeURIComponent(email)}`),
         apiJson(`/career?targetRole=${encodeURIComponent(roleArg)}&location=${encodeURIComponent(locArg)}`),
         apiJson("/profile/knowledge-graph"),
         apiJson("/profile/learning-progress"),
@@ -92,6 +93,9 @@ function Profile() {
         apiJson(`/market/intelligence?targetRole=${encodeURIComponent(roleArg)}&location=${encodeURIComponent(locArg)}`),
       ]);
 
+      if (!sk.ok && !car.ok && !kg.ok) {
+        setError(true);
+      }
       if (sk.ok) {
         setSkills(sk.data.skills || []);
         setMaturity(sk.data.maturity || "Novice");
@@ -100,7 +104,11 @@ function Profile() {
       if (kg.ok) setKnowledgeGraph(kg.data);
       if (lp.ok) setLearningProgress(lp.data);
       if (rm.ok) setRoadmapData(rm.data);
-      if (resInfo.ok) setResumeData(resInfo.data.resumeData || null);
+      if (resInfo.ok) {
+        setResumeData(resInfo.data.resumeData || null);
+        if (resInfo.data.githubData) setGithubData(resInfo.data.githubData);
+        if (resInfo.data.linkedinData) setLinkedinData(resInfo.data.linkedinData);
+      }
       if (mnt.ok) setMentorSessions(mnt.data.sessions || []);
       if (intSess.ok) setInterviewSessions(intSess.data.sessions || []);
       if (certRes.ok) setCerts(certRes.data.certifications || []);
