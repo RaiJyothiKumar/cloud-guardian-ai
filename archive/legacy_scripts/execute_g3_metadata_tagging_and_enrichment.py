@@ -73,7 +73,7 @@ def verify_g3_metadata_enrichment():
             "region": "global",
             "service": "IAM",
             "resourceType": "ACCESS_KEY",
-            "resourceId": "AKIA442255790179TEST",
+            "resourceId": "DEMO-ACCESS-KEY-0001",
             "name": "root-key",
             "tags": {},
             "lifecycleState": "ROOT_KEY_ACTIVE"

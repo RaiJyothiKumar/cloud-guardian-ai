@@ -115,6 +115,7 @@ def test_p1_to_p4_ingestion_knowledge_graph_and_claimed_unverified():
         patch.object(career_mod, "skill_table", skill_tbl),
         patch.object(career_mod, "settings_table", settings_tbl),
         patch.object(roadmap_mod, "skill_table", skill_tbl),
+        patch.object(roadmap_mod, "career_table", career_tbl),
     ):
         # 1. Resume upload (P.1) with Kubernetes (not in AWS or GitHub) + IAM & Security
         r_res = profile_mod.lambda_handler(
