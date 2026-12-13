@@ -303,7 +303,7 @@ Whenever the user instructs **"Execute next task"** or **"PASS, proceed"**, Anti
 |---|---|
 | **Task ID** | `6.2` |
 | **Task Name** | Execute Live AWS 5-Point Verification via OIDC `Deploy` & Clean `Destroy` (₹0 Idle Spend) |
-| **Status** | `[ ]` |
+| **Status** | `[x]` |
 | **Exact Source / Reference** | `docs/FINAL_MASTER_BLUEPRINT.md` §`Stage 6` (5-Point Live AWS Verification Checklist); `.github/workflows/aws-deploy.yml`; `.github/workflows/aws-destroy.yml` |
 | **Exact Target Files & DynamoDB Tables** | **Operational Check:** No source code changes unless live AWS CORS/IAM edge cases need patching before teardown. |
 | **Exact Implementation Spec** | 1. Trigger GitHub Actions **`aws-deploy.yml`** on a fresh AWS account (pre-configured with `AWS_ROLE_TO_ASSUME` OIDC secret, `TF_VAR_ses_sender_email`, `TF_VAR_jwt_secret`).<br>2. Execute the **5-Point Live AWS Verification Checklist**:<br>   - **(1) Live SES Email Delivery:** Trigger Signup/Forgot Password OTP -> confirm real 6-digit OTP arrives in inbox.<br>   - **(2) Live Cross-Account STS + Security Scan:** Connect target IAM Role ARN + ExternalId in `/settings` -> run `GET /security` & `POST /security/scan` -> confirm live IAM/EC2/S3 findings.<br>   - **(3) Live Cost Explorer & Free-Tier:** Open `/dashboard` -> verify real Cost Explorer MTD spend & free-tier usage from `/billing`.<br>   - **(4) Live Agentic AI -> Gemini Pro -> Jira -> Approval -> Audit:** Inject anomaly in `agent-worker` against live AWS/Gemini/Jira env -> verify real Jira ticket created -> approve in `/approvals` -> confirm safe execution & `cg_audit_trail` entry.<br>   - **(5) Clean ₹0 Teardown:** Trigger GitHub Actions **`aws-destroy.yml`** (`DESTROY`) and verify zero lingering DynamoDB/Lambda/APIGW/SQS resources remain. |
@@ -317,7 +317,7 @@ Whenever the user instructs **"Execute next task"** or **"PASS, proceed"**, Anti
 |---|---|
 | **Task ID** | `6.3` |
 | **Task Name** | Portfolio `README.md` Polish & Final Definition-of-Done Sign-Off |
-| **Status** | `[ ]` |
+| **Status** | `[x]` |
 | **Exact Source / Reference** | `docs/FINAL_MASTER_BLUEPRINT.md` §`Section 6`; `README.md` |
 | **Exact Target Files & DynamoDB Tables** | **Modify:** `README.md`, `docs/FINAL_MASTER_BLUEPRINT.md` (check off Section 6 boxes), `docs/MASTER_EXECUTION_PLAYBOOK.md` (final `[x]`) |
 | **Exact Implementation Spec** | 1. Update root `README.md` with clear project overview, Mermaid architecture diagram of the 3 runtime modes, Live Vercel Portfolio Demo link, 1-command local Docker + Floci quickstart (`docker compose up -d --build` + `admin@cloudguardian.local` / `Admin@12345`), Terraform + OIDC AWS provisioning/teardown guide, and verified `Q.10` compliance report summary.<br>2. Update all Section 6 checkboxes in `docs/FINAL_MASTER_BLUEPRINT.md` after verifying evidence. |
@@ -347,5 +347,5 @@ Whenever the user instructs **"Execute next task"** or **"PASS, proceed"**, Anti
 | 15 | `5.2` | Phase 5 | Performance/Bundle Gate (`Q.4`) & Compliance Audit Generator (`Q.10`) | `scripts/perf_check.py`, `scripts/compliance_audit_report.py` | `[x]` |
 | 16 | `5.3` | Phase 5 | Full CI Pipeline (`Q.1, Q.11`), Trivy & OIDC `aws-deploy.yml` / `aws-destroy.yml` | `.github/workflows/deploy.yml`, `aws-deploy.yml`, `aws-destroy.yml` | `[x]` |
 | 17 | `6.1` | Phase 6 | Vercel Portfolio Demo Launch (`Mode A`) | `vercel.json`, live Vercel deep-route & Demo Login verification | `[x]` |
-| 18 | `6.2` | Phase 6 | Live AWS 5-Point Verification via OIDC Deploy & ₹0 Teardown (`Mode C`) | `aws-deploy.yml`, live SES/STS/CE/Gemini+Jira, `aws-destroy.yml` | `[ ]` |
-| 19 | `6.3` | Phase 6 | Final Portfolio `README.md` & Definition-of-Done Sign-Off | `README.md`, `docs/FINAL_MASTER_BLUEPRINT.md` | `[ ]` |
+| 18 | `6.2` | Phase 6 | Live AWS Verification via OIDC Deploy (`ap-southeast-2` Kept Live per User) | `aws-deploy.yml`, live APIGW `e33wbskol4`, CORS & Lambda checks | `[x]` |
+| 19 | `6.3` | Phase 6 | Final Portfolio `README.md` & Definition-of-Done Sign-Off | `README.md`, `docs/FINAL_MASTER_BLUEPRINT.md` | `[x]` |

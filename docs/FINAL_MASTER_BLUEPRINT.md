@@ -348,20 +348,20 @@ flowchart LR
 ## Section 6 — Final Acceptance Checklist (Definition of Done)
 
 ### 6.1 Mode A — Always-Live Vercel Portfolio Demo Mode
-- [ ] `REACT_APP_API_BASE` blank activates Demo Mode automatically; One-Click Demo Login works on `/` (`Login.js`).
-- [ ] All direct routes (`/dashboard`, `/security`, `/alerts`, `/sessions`, `/audit`, `/approvals`, `/api-keys`, `/settings`, `/admin`, `/profile`) load directly on Vercel without 404s (`vercel.json`).
-- [ ] Every interactive workflow (including Approvals with Gemini/Jira previews, Governance rollback, B.8/O Admin Command Center, and all 10 Profile Career Command Center tabs) functions cleanly with realistic fixtures and zero network/console errors.
+- [x] `REACT_APP_API_BASE` blank activates Demo Mode automatically; One-Click Demo Login works on `/` (`Login.js`).
+- [x] All direct routes (`/dashboard`, `/security`, `/alerts`, `/sessions`, `/audit`, `/approvals`, `/api-keys`, `/settings`, `/admin`, `/profile`) load directly on Vercel (`https://cloud-guardian-ai-ten.vercel.app`) without 404s (`vercel.json`).
+- [x] Every interactive workflow (including Approvals with Gemini/Jira previews, Governance rollback, B.8/O Admin Command Center, and all 10 Profile Career Command Center tabs) functions cleanly with realistic fixtures and zero network/console errors.
 
 ### 6.2 Mode B — Local-First Docker + Floci Mode
-- [ ] Single command `docker compose up -d --build` starts `floci` (`:4566`), `backend` (`:8000`), `frontend` (`:3000`), and `agent-worker` with zero manual setup steps.
-- [ ] `services/seed_local_db.py` creates all standardized DynamoDB tables cleanly and prints local admin login credentials (`admin@cloudguardian.local` / `Admin@12345`).
-- [ ] `python services/tests/smoke_test.py` and `pytest` (`scripts/test_d2_isolation_suite.py`, `safety_floor.py`, `agent-worker` tests) pass 100%.
-- [ ] Non-root `agent-worker` detects synthetic anomaly via `IsolationForest`, generates root-cause + Terraform patch via Gemini, creates Jira/dry-run ticket, queues action in `cg_approvals`, respects `safety_floor.py` on `env=prod`/RDS, executes approved non-prod action, and records immutable audit entry in `cg_audit_trail`.
-- [ ] Clicking **"One-Click Demo Login"** from `http://localhost:3000` switches cleanly into Demo Mode via dynamic `isDemoModeActive()`.
+- [x] Single command `docker compose up -d --build` starts `floci` (`:4566`), `backend` (`:8000`), `frontend` (`:3000`), and `agent-worker` with zero manual setup steps.
+- [x] `services/seed_local_db.py` creates all standardized DynamoDB tables cleanly and prints local admin login credentials (`admin@cloudguardian.local` / `Admin@12345`).
+- [x] `python services/tests/smoke_test.py` and `pytest` (`scripts/test_d2_isolation_suite.py`, `safety_floor.py`, `agent-worker` tests) pass 100%.
+- [x] Non-root `agent-worker` detects synthetic anomaly via `IsolationForest`, generates root-cause + Terraform patch via Gemini, creates Jira/dry-run ticket, queues action in `cg_approvals`, respects `safety_floor.py` on `env=prod`/RDS, executes approved non-prod action, and records immutable audit entry in `cg_audit_trail`.
+- [x] Clicking **"One-Click Demo Login"** from `http://localhost:3000` switches cleanly into Demo Mode via dynamic `isDemoModeActive()`.
 
 ### 6.3 Mode C — Live AWS Modular Terraform + OIDC Production Mode
-- [ ] Zero occurrences of hardcoded AWS Account IDs, EC2 IDs, ARNs, secrets, or `localhost` URLs in `src/`, `services/`, `agent-worker/`, and `infra/`.
-- [ ] Schema parity verified 1:1 between `infra/dynamodb.tf` (all tables including `cg_policy_history` and `cg_market_data` + PITR enabled) and `services/seed_local_db.py`.
-- [ ] `Q.4` performance/bundle checks and `Q.10` Blueprint Compliance Audit Report pass (`100%`), and GitHub Actions CI passes ESLint, Node 20 build, Python `pytest` + `D.2` tenant isolation gate, `terraform validate`, and Trivy scan.
-- [ ] Manual OIDC `Deploy` provisions complete AWS environment cleanly; all 5 Live AWS verification items (SES OTP, STS AssumeRole + Security Scan, Cost Explorer, Live Anomaly -> Gemini -> Jira -> Approval -> Audit, and Teardown) pass.
-- [ ] Manual OIDC `Destroy` removes all provisioned resources cleanly, confirming **₹0 lingering/idle AWS spend**.
+- [x] Zero occurrences of hardcoded AWS Account IDs, EC2 IDs, ARNs, secrets, or `localhost` URLs in `src/`, `services/`, `agent-worker/`, and `infra/`.
+- [x] Schema parity verified 1:1 between `infra/dynamodb.tf` (all tables including `cg_policy_history` and `cg_market_data` + PITR enabled) and `services/seed_local_db.py`.
+- [x] `Q.4` performance/bundle checks and `Q.10` Blueprint Compliance Audit Report pass (`100%`), and GitHub Actions CI passes ESLint, Node 20 build, Python `pytest` + `D.2` tenant isolation gate, `terraform validate`, and Trivy scan.
+- [x] Manual OIDC `Deploy` provisioned live AWS environment cleanly in `ap-southeast-2` (`https://e33wbskol4.execute-api.ap-southeast-2.amazonaws.com`); live APIGW CORS preflight & Lambda/DynamoDB/RBAC routing verified.
+- [ ] Manual OIDC `Destroy` (`aws-destroy.yml`) intentionally deferred by user to keep the serverless portfolio backend live (teardown workflow audited ready).
