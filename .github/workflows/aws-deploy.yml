@@ -1,0 +1,134 @@
+name: AWS Deploy (OIDC)
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target AWS environment
+        type: choice
+        options:
+          - prod
+          - dev
+        default: prod
+      aws_region:
+        description: AWS deployment region
+        type: string
+        default: us-east-1
+      ses_sender_email:
+        description: Verified SES sender email (optional if TF_VAR_SES_SENDER_EMAIL secret is set)
+        type: string
+        required: false
+        default: ''
+      app_base_url:
+        description: Frontend URL included in transactional emails
+        type: string
+        default: https://cloud-guardian-ai.vercel.app
+      create_oidc_provider:
+        description: Create GitHub OIDC provider resource (false if already created for deploy role)
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  terraform-deploy:
+    name: Provision Cloud Guardian AI on AWS via OIDC
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: ${{ inputs.aws_region }}
+      TARGET_ENV: ${{ inputs.environment }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Assume AWS IAM Role via OIDC (Zero Static Keys)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ inputs.aws_region }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.9.8'
+
+      - name: Prepare Remote State Bucket & Restore State
+        id: state
+        run: |
+          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          STATE_BUCKET="cg-tfstate-${ACCOUNT_ID}-${AWS_REGION}"
+          STATE_KEY="cloud-guardian/${TARGET_ENV}/terraform.tfstate"
+          echo "bucket=${STATE_BUCKET}" >> "$GITHUB_OUTPUT"
+          echo "key=${STATE_KEY}" >> "$GITHUB_OUTPUT"
+
+          if ! aws s3api head-bucket --bucket "${STATE_BUCKET}" 2>/dev/null; then
+            if [ "${AWS_REGION}" = "us-east-1" ]; then
+              aws s3api create-bucket --bucket "${STATE_BUCKET}"
+            else
+              aws s3api create-bucket --bucket "${STATE_BUCKET}" \
+                --create-bucket-configuration LocationConstraint="${AWS_REGION}"
+            fi
+            aws s3api put-bucket-versioning --bucket "${STATE_BUCKET}" \
+              --versioning-configuration Status=Enabled
+            aws s3api put-bucket-encryption --bucket "${STATE_BUCKET}" \
+              --server-side-encryption-configuration '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
+            aws s3api put-public-access-block --bucket "${STATE_BUCKET}" \
+              --public-access-block-configuration '{"BlockPublicAcls":true,"IgnorePublicAcls":true,"BlockPublicPolicy":true,"RestrictPublicBuckets":true}'
+          fi
+
+          aws s3 cp "s3://${STATE_BUCKET}/${STATE_KEY}" infra/terraform.tfstate || echo "Starting fresh Terraform state"
+
+      - name: Resolve Required Terraform Variables
+        env:
+          INPUT_SES_EMAIL: ${{ inputs.ses_sender_email }}
+          SECRET_SES_EMAIL: ${{ secrets.TF_VAR_SES_SENDER_EMAIL }}
+          SECRET_JWT: ${{ secrets.TF_VAR_JWT_SECRET }}
+        run: |
+          SES_EMAIL="${INPUT_SES_EMAIL:-$SECRET_SES_EMAIL}"
+          if [ -z "${SES_EMAIL}" ]; then
+            echo "::error::Provide ses_sender_email input or configure TF_VAR_SES_SENDER_EMAIL secret."
+            exit 1
+          fi
+          if [ -z "${SECRET_JWT}" ]; then
+            echo "::error::Configure TF_VAR_JWT_SECRET repository secret before deploying."
+            exit 1
+          fi
+          echo "::add-mask::${SECRET_JWT}"
+          {
+            echo "TF_VAR_aws_region=${AWS_REGION}"
+            echo "TF_VAR_environment=${TARGET_ENV}"
+            echo "TF_VAR_ses_sender_email=${SES_EMAIL}"
+            echo "TF_VAR_jwt_secret=${SECRET_JWT}"
+            echo "TF_VAR_app_base_url=${{ inputs.app_base_url }}"
+            echo "TF_VAR_github_repository=${{ github.repository }}"
+            echo "TF_VAR_create_oidc_provider=${{ inputs.create_oidc_provider }}"
+          } >> "$GITHUB_ENV"
+
+      - name: Terraform Init & Plan
+        run: |
+          terraform -chdir=infra init -input=false
+          terraform -chdir=infra plan -input=false -out=tfplan
+
+      - name: Terraform Apply
+        run: terraform -chdir=infra apply -input=false -auto-approve tfplan
+
+      - name: Persist Terraform State to S3
+        if: always()
+        run: |
+          if [ -f infra/terraform.tfstate ]; then
+            aws s3 cp infra/terraform.tfstate "s3://${{ steps.state.outputs.bucket }}/${{ steps.state.outputs.key }}"
+          fi
+
+      - name: Publish API Gateway Output Summary
+        run: |
+          API_URL=$(terraform -chdir=infra output -raw api_gateway_url)
+          echo "api_gateway_url=${API_URL}" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Cloud Guardian AI Deployed (${TARGET_ENV})"
+            echo "- **API Gateway Invoke URL:** \`${API_URL}\`"
+            echo "- **Region:** \`${AWS_REGION}\`"
+            echo "- **Terraform State:** \`s3://${{ steps.state.outputs.bucket }}/${{ steps.state.outputs.key }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

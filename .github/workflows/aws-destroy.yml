@@ -1,0 +1,91 @@
+name: AWS Destroy (OIDC)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_destroy:
+        description: Type DESTROY to confirm tearing down all provisioned AWS resources (INR 0 idle spend)
+        type: string
+        required: true
+      environment:
+        description: Target AWS environment to destroy
+        type: choice
+        options:
+          - prod
+          - dev
+        default: prod
+      aws_region:
+        description: AWS deployment region
+        type: string
+        default: us-east-1
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  terraform-destroy:
+    name: Tear Down Cloud Guardian AI AWS Stack via OIDC
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: ${{ inputs.aws_region }}
+      TARGET_ENV: ${{ inputs.environment }}
+
+    steps:
+      - name: Verify Explicit DESTROY Confirmation
+        if: ${{ inputs.confirm_destroy != 'DESTROY' }}
+        run: |
+          echo "::error::Confirmation mismatch. Input confirm_destroy must equal DESTROY."
+          exit 1
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Assume AWS IAM Role via OIDC (Zero Static Keys)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ inputs.aws_region }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.9.8'
+
+      - name: Restore Terraform State from S3
+        id: state
+        run: |
+          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          STATE_BUCKET="cg-tfstate-${ACCOUNT_ID}-${AWS_REGION}"
+          STATE_KEY="cloud-guardian/${TARGET_ENV}/terraform.tfstate"
+          echo "bucket=${STATE_BUCKET}" >> "$GITHUB_OUTPUT"
+          echo "key=${STATE_KEY}" >> "$GITHUB_OUTPUT"
+          aws s3 cp "s3://${STATE_BUCKET}/${STATE_KEY}" infra/terraform.tfstate
+
+      - name: Terraform Destroy
+        env:
+          SECRET_SES: ${{ secrets.TF_VAR_SES_SENDER_EMAIL }}
+          SECRET_JWT: ${{ secrets.TF_VAR_JWT_SECRET }}
+        run: |
+          export TF_VAR_aws_region="${AWS_REGION}"
+          export TF_VAR_environment="${TARGET_ENV}"
+          export TF_VAR_ses_sender_email="${SECRET_SES:-noreply@cloudguardian.local}"
+          export TF_VAR_jwt_secret="${SECRET_JWT:-destroy-placeholder}"
+          export TF_VAR_github_repository="${{ github.repository }}"
+          export TF_VAR_create_oidc_provider="false"
+          terraform -chdir=infra init -input=false
+          terraform -chdir=infra destroy -input=false -auto-approve
+
+      - name: Sync Empty State & Verify Zero Remaining Compute/DB Resources
+        if: always()
+        run: |
+          if [ -f infra/terraform.tfstate ]; then
+            aws s3 cp infra/terraform.tfstate "s3://${{ steps.state.outputs.bucket }}/${{ steps.state.outputs.key }}"
+          fi
+          REMAINING_TABLES=$(aws dynamodb list-tables --query "TableNames[?starts_with(@, 'cg_') || @ == 'CloudGuardian']" --output text || true)
+          REMAINING_LAMBDAS=$(aws lambda list-functions --query "Functions[?starts_with(FunctionName, 'cloud-guardian-ai-')].FunctionName" --output text || true)
+          {
+            echo "## Cloud Guardian AI Teardown Verification (${TARGET_ENV})"
+            echo "- **Remaining Cloud Guardian DynamoDB Tables:** \`${REMAINING_TABLES:-NONE}\`"
+            echo "- **Remaining Cloud Guardian Lambdas:** \`${REMAINING_LAMBDAS:-NONE}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

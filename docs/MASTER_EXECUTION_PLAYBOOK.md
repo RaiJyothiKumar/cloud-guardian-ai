@@ -245,7 +245,7 @@ Whenever the user instructs **"Execute next task"** or **"PASS, proceed"**, Anti
 |---|---|
 | **Task ID** | `5.1` |
 | **Task Name** | Replace `infra/main.tf` with Modular Terraform (`infra/*.tf` + PITR) & Enforce Schema Parity (`Q.3, Q.5, Q.8`) |
-| **Status** | `[ ]` |
+| **Status** | `[x]` |
 | **Exact Source / Reference** | `docs/FINAL_MASTER_BLUEPRINT.md` §`Stage 5`; `docs/scale up implementation_plan` §`Q.3, Q.5, Q.8`; `infra/main.tf`; `services/seed_local_db.py`; `services/local_gateway.py` |
 | **Exact Target Files & DynamoDB Tables** | **Remove:** `infra/main.tf` (superseded by modular files)<br>**Create:** `infra/providers.tf`, `infra/variables.tf`, `infra/dynamodb.tf`, `infra/iam.tf`, `infra/lambdas.tf`, `infra/apigw.tf`, `infra/sqs_eventbridge.tf`, `infra/sns_ses.tf`, `infra/outputs.tf`, `scripts/check_schema_parity.py`<br>**Tables:** All 29 baseline + Stage 2/3.5 tables (including `cg_approvals`, `cg_governance_policies`, `cg_policy_history`, `cg_saas_admin_logs` 90d TTL, `cg_scan_jobs`, and `cg_market_data`) |
 | **Exact Implementation Spec** | 1. Split `infra/` cleanly into 9 modular `.tf` files:<br>   - `providers.tf` & `variables.tf`: configurable AWS region, env prefix, CORS origins, `jwt_secret`, `ses_sender_email` (zero hardcoded account IDs/secrets).<br>   - `dynamodb.tf`: 100% of tables matching `services/seed_local_db.py` PK/SK/GSIs, `PAY_PER_REQUEST`, SSE encryption, TTL on `cg_saas_admin_logs` & `cg_rate_limits`, and `point_in_time_recovery { enabled = true }` (`Q.8`).<br>   - `iam.tf`: least-privilege Lambda execution policies + GitHub Actions OIDC Provider/Role trust definition.<br>   - `lambdas.tf`: packages every canonical `services/*` Lambda (including shared `services/shared` & `rbac_utils.py`) with right-sized memory/timeout & env vars (`Q.4`).<br>   - `apigw.tf`: HTTP API Gateway v2 with CORS & 100% route parity matching `services/local_gateway.py`.<br>   - `sqs_eventbridge.tf` & `sns_ses.tf`: EventBridge triggers (optimization hourly/5m, P.10 daily roadmap, P.6 monthly market), SQS + DLQs, SNS alerts topic, and SES identity.<br>   - `outputs.tf`: `api_gateway_url`, `dynamodb_table_names`, `sqs_queue_url`.<br>2. Create `scripts/check_schema_parity.py` verifying zero schema mismatches between `services/seed_local_db.py` and `infra/dynamodb.tf`. |
@@ -259,7 +259,7 @@ Whenever the user instructs **"Execute next task"** or **"PASS, proceed"**, Anti
 |---|---|
 | **Task ID** | `5.2` |
 | **Task Name** | Implement `Q.4` Performance/Bundle Checks & `Q.10` Blueprint Compliance Audit Report Generator |
-| **Status** | `[ ]` |
+| **Status** | `[x]` |
 | **Exact Source / Reference** | `docs/scale up implementation_plan` §`Q.4` (L1435–L1442), §`Q.10` (L1508–L1516); `docs/FINAL_MASTER_BLUEPRINT.md` §`Stage 5` |
 | **Exact Target Files & DynamoDB Tables** | **Create:** `scripts/perf_check.py` (`Q.4`), `scripts/compliance_audit_report.py` (`Q.10`) |
 | **Exact Implementation Spec** | 1. Build `scripts/perf_check.py` (`Q.4`):<br>   - Verifies built `build/static/js/main.*.js` gzipped size < `500 KB`.<br>   - Inspects `infra/lambdas.tf` to verify Lambda memory sizing (>= `256 MB` where ML/parsing/advisor runs, not all default 128MB) and timeouts.<br>   - Runs concurrency burst HTTP benchmark against local gateway (`http://localhost:8000`) measuring `p50`/`p95` latency and asserting `p95 < 500ms`.<br>2. Build `scripts/compliance_audit_report.py` (`Q.10`): reads `docs/MASTER_EXECUTION_PLAYBOOK.md`, `services/`, `infra/`, and test outputs to auto-generate a formatted **Blueprint Compliance Audit Report** (Modules `A–Q` summary table). |
@@ -273,7 +273,7 @@ Whenever the user instructs **"Execute next task"** or **"PASS, proceed"**, Anti
 |---|---|
 | **Task ID** | `5.3` |
 | **Task Name** | Full DevSecOps CI Pipeline (`Q.1, Q.11`), Trivy Scans & OIDC `aws-deploy.yml` / `aws-destroy.yml` |
-| **Status** | `[ ]` |
+| **Status** | `[x]` |
 | **Exact Source / Reference** | `docs/scale up implementation_plan` §`Q.1, Q.2, Q.11` (L1392–L1428, L1518–L1522); `docs/FINAL_MASTER_BLUEPRINT.md` §`Stage 5`; `.github/workflows/deploy.yml` |
 | **Exact Target Files & DynamoDB Tables** | **Modify:** `.github/workflows/deploy.yml` (upgrade to full CI gate — or add `.github/workflows/ci.yml`)<br>**Create:** `.github/workflows/aws-deploy.yml`, `.github/workflows/aws-destroy.yml` |
 | **Exact Implementation Spec** | 1. Upgrade CI workflow (`.github/workflows/deploy.yml`) running on `push`/`pull_request` to `main`:<br>   - Node 20 `npm ci` + ESLint + `npm run build` + `main` bundle `< 500KB` check.<br>   - Python 3.12 job: spins up Floci (`:4566`) + runs `seed_local_db.py` + `pytest` (`scripts/test_d2_isolation_suite.py` **Permanent D.2 Tenant Isolation Gate**, `test_optimization_safety.py`, `agent-worker/tests/`) + `services/tests/smoke_test.py` against `local_gateway.py` + `scripts/perf_check.py` + `scripts/compliance_audit_report.py`.<br>   - Infrastructure & Security job: `scripts/check_schema_parity.py`, `terraform fmt -check`, `terraform validate`, and Trivy filesystem/IaC/Dockerfile vulnerability scan.<br>2. Create `.github/workflows/aws-deploy.yml`: manual `workflow_dispatch`, uses AWS OIDC (`permissions: id-token: write`, `AWS_ROLE_TO_ASSUME` secret, zero static IAM keys), runs `terraform apply -auto-approve`, prints `api_gateway_url`.<br>3. Create `.github/workflows/aws-destroy.yml`: manual `workflow_dispatch` requiring confirmation input `confirm_destroy == "DESTROY"`, uses AWS OIDC to run `terraform destroy -auto-approve` confirming ₹0 idle AWS spend. |
@@ -343,9 +343,9 @@ Whenever the user instructs **"Execute next task"** or **"PASS, proceed"**, Anti
 | 11 | `4.1` | Phase 4 | Non-Root `agent-worker/` Container & `IsolationForest` Anomaly Detector | `agent-worker/Dockerfile`, `anomaly_detector.py`, `test_anomaly_detector.py` | `[x]` |
 | 12 | `4.2` | Phase 4 | Google AI Studio Pro Triage & Jira Cloud REST Client | `gemini_triage.py`, `jira_client.py`, `test_triage_jira.py` | `[x]` |
 | 13 | `4.3` | Phase 4 | Wire `worker.py` -> `safety_floor.py` -> `cg_approvals` & Enrich `Approvals.js` | `worker.py`, `docker-compose.yml`, `Approvals.js`, `test_worker.py` | `[x]` |
-| 14 | `5.1` | Phase 5 | Modular Terraform IaC (`infra/*.tf` + PITR) & Schema Parity Check (`Q.3, Q.5, Q.8`) | `infra/*.tf`, `scripts/check_schema_parity.py` | `[ ]` |
-| 15 | `5.2` | Phase 5 | Performance/Bundle Gate (`Q.4`) & Compliance Audit Generator (`Q.10`) | `scripts/perf_check.py`, `scripts/compliance_audit_report.py` | `[ ]` |
-| 16 | `5.3` | Phase 5 | Full CI Pipeline (`Q.1, Q.11`), Trivy & OIDC `aws-deploy.yml` / `aws-destroy.yml` | `.github/workflows/deploy.yml`, `aws-deploy.yml`, `aws-destroy.yml` | `[ ]` |
+| 14 | `5.1` | Phase 5 | Modular Terraform IaC (`infra/*.tf` + PITR) & Schema Parity Check (`Q.3, Q.5, Q.8`) | `infra/*.tf`, `scripts/check_schema_parity.py` | `[x]` |
+| 15 | `5.2` | Phase 5 | Performance/Bundle Gate (`Q.4`) & Compliance Audit Generator (`Q.10`) | `scripts/perf_check.py`, `scripts/compliance_audit_report.py` | `[x]` |
+| 16 | `5.3` | Phase 5 | Full CI Pipeline (`Q.1, Q.11`), Trivy & OIDC `aws-deploy.yml` / `aws-destroy.yml` | `.github/workflows/deploy.yml`, `aws-deploy.yml`, `aws-destroy.yml` | `[x]` |
 | 17 | `6.1` | Phase 6 | Vercel Portfolio Demo Launch (`Mode A`) | `vercel.json`, live Vercel deep-route & Demo Login verification | `[ ]` |
 | 18 | `6.2` | Phase 6 | Live AWS 5-Point Verification via OIDC Deploy & ₹0 Teardown (`Mode C`) | `aws-deploy.yml`, live SES/STS/CE/Gemini+Jira, `aws-destroy.yml` | `[ ]` |
 | 19 | `6.3` | Phase 6 | Final Portfolio `README.md` & Definition-of-Done Sign-Off | `README.md`, `docs/FINAL_MASTER_BLUEPRINT.md` | `[ ]` |
