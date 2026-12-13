@@ -33,6 +33,8 @@ response*.json
 .terraform/
 *.tfstate*
 .aws-sam/
+infra/python_deps/python/*
+!infra/python_deps/python/.keep
 
 # misc
 .DS_Store

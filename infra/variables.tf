@@ -36,7 +36,7 @@ variable "ses_sender_email" {
 variable "app_base_url" {
   description = "Frontend URL used inside transactional emails"
   type        = string
-  default     = "https://cloud-guardian-ai.vercel.app"
+  default     = "https://cloud-guardian-ai-ten.vercel.app"
 }
 
 variable "default_tenant_id" {

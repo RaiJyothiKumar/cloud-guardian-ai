@@ -22,7 +22,7 @@ on:
       app_base_url:
         description: Frontend URL included in transactional emails
         type: string
-        default: https://cloud-guardian-ai.vercel.app
+        default: https://cloud-guardian-ai-ten.vercel.app
       create_oidc_provider:
         description: Create GitHub OIDC provider resource (false if already created for deploy role)
         type: boolean
@@ -54,6 +54,18 @@ jobs:
         uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: '1.9.8'
+
+      - name: Setup Python 3.12 & Build Lambda Dependency Layer
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Package Python 3.12 x86_64 Lambda Layer (PyJWT, bcrypt, pyotp)
+        run: |
+          pip install --upgrade pip
+          pip install --platform manylinux2014_x86_64 --implementation cp --python-version 3.12 \
+            --only-binary=:all: --target infra/python_deps/python \
+            PyJWT bcrypt pyotp
 
       - name: Prepare Remote State Bucket & Restore State
         id: state

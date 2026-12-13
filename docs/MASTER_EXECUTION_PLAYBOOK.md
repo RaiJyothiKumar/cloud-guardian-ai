@@ -289,7 +289,7 @@ Whenever the user instructs **"Execute next task"** or **"PASS, proceed"**, Anti
 |---|---|
 | **Task ID** | `6.1` |
 | **Task Name** | Deploy Mode A Always-Live Portfolio Demo Frontend to Vercel |
-| **Status** | `[ ]` |
+| **Status** | `[x]` |
 | **Exact Source / Reference** | `docs/FINAL_MASTER_BLUEPRINT.md` §`Stage 6` & §`Section 6.1`; `vercel.json`; `.env.example`; `src/mocks/demoInterceptor.js` |
 | **Exact Target Files & DynamoDB Tables** | **Verify/Modify (if needed):** `vercel.json`, `src/mocks/demoInterceptor.js`, `src/config/api.js` |
 | **Exact Implementation Spec** | 1. Verify `REACT_APP_API_BASE` is blank in Vercel project environment settings so `isDemoModeActive()` enables Mode A automatically 24/7.<br>2. Confirm `vercel.json` catch-all rewrite serves `/index.html` for every deep route (`/dashboard`, `/security`, `/alerts`, `/sessions`, `/audit`, `/approvals`, `/api-keys`, `/settings`, `/admin`, `/profile`).<br>3. Trigger Vercel production deploy and verify every page + One-Click Demo Login loads cleanly with zero network/console errors. |
@@ -346,6 +346,6 @@ Whenever the user instructs **"Execute next task"** or **"PASS, proceed"**, Anti
 | 14 | `5.1` | Phase 5 | Modular Terraform IaC (`infra/*.tf` + PITR) & Schema Parity Check (`Q.3, Q.5, Q.8`) | `infra/*.tf`, `scripts/check_schema_parity.py` | `[x]` |
 | 15 | `5.2` | Phase 5 | Performance/Bundle Gate (`Q.4`) & Compliance Audit Generator (`Q.10`) | `scripts/perf_check.py`, `scripts/compliance_audit_report.py` | `[x]` |
 | 16 | `5.3` | Phase 5 | Full CI Pipeline (`Q.1, Q.11`), Trivy & OIDC `aws-deploy.yml` / `aws-destroy.yml` | `.github/workflows/deploy.yml`, `aws-deploy.yml`, `aws-destroy.yml` | `[x]` |
-| 17 | `6.1` | Phase 6 | Vercel Portfolio Demo Launch (`Mode A`) | `vercel.json`, live Vercel deep-route & Demo Login verification | `[ ]` |
+| 17 | `6.1` | Phase 6 | Vercel Portfolio Demo Launch (`Mode A`) | `vercel.json`, live Vercel deep-route & Demo Login verification | `[x]` |
 | 18 | `6.2` | Phase 6 | Live AWS 5-Point Verification via OIDC Deploy & ₹0 Teardown (`Mode C`) | `aws-deploy.yml`, live SES/STS/CE/Gemini+Jira, `aws-destroy.yml` | `[ ]` |
 | 19 | `6.3` | Phase 6 | Final Portfolio `README.md` & Definition-of-Done Sign-Off | `README.md`, `docs/FINAL_MASTER_BLUEPRINT.md` | `[ ]` |

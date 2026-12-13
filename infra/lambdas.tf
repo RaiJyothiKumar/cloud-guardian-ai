@@ -65,6 +65,20 @@ resource "aws_lambda_layer_version" "shared_utils" {
   compatible_runtimes = ["python3.12"]
 }
 
+data "archive_file" "python_deps" {
+  type        = "zip"
+  source_dir  = "${path.module}/python_deps"
+  output_path = "${path.module}/.terraform/archives/python_deps_layer.zip"
+  excludes    = ["**/__pycache__/**", "*.pyc"]
+}
+
+resource "aws_lambda_layer_version" "python_deps" {
+  layer_name          = "${var.project_name}-python-deps-${var.environment}"
+  filename            = data.archive_file.python_deps.output_path
+  source_code_hash    = data.archive_file.python_deps.output_base64sha256
+  compatible_runtimes = ["python3.12"]
+}
+
 data "archive_file" "service_zip" {
   for_each = local.lambda_services
 
@@ -85,7 +99,10 @@ resource "aws_lambda_function" "services" {
   timeout          = each.value.timeout
   filename         = data.archive_file.service_zip[each.key].output_path
   source_code_hash = data.archive_file.service_zip[each.key].output_base64sha256
-  layers           = [aws_lambda_layer_version.shared_utils.arn]
+  layers = [
+    aws_lambda_layer_version.shared_utils.arn,
+    aws_lambda_layer_version.python_deps.arn,
+  ]
 
   environment {
     variables = local.common_lambda_env
@@ -107,7 +124,10 @@ resource "aws_lambda_function" "discovery_service" {
   timeout          = 20
   filename         = data.archive_file.discovery_zip.output_path
   source_code_hash = data.archive_file.discovery_zip.output_base64sha256
-  layers           = [aws_lambda_layer_version.shared_utils.arn]
+  layers = [
+    aws_lambda_layer_version.shared_utils.arn,
+    aws_lambda_layer_version.python_deps.arn,
+  ]
 
   environment {
     variables = local.common_lambda_env
@@ -129,7 +149,10 @@ resource "aws_lambda_function" "universal_advisor_service" {
   timeout          = 20
   filename         = data.archive_file.universal_advisor_zip.output_path
   source_code_hash = data.archive_file.universal_advisor_zip.output_base64sha256
-  layers           = [aws_lambda_layer_version.shared_utils.arn]
+  layers = [
+    aws_lambda_layer_version.shared_utils.arn,
+    aws_lambda_layer_version.python_deps.arn,
+  ]
 
   environment {
     variables = local.common_lambda_env
