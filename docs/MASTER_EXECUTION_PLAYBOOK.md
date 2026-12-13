@@ -215,7 +215,7 @@ Whenever the user instructs **"Execute next task"** or **"PASS, proceed"**, Anti
 |---|---|
 | **Task ID** | `4.2` |
 | **Task Name** | Google AI Studio Pro Triage (`gemini_triage.py`) & Jira Cloud Client (`jira_client.py`) |
-| **Status** | `[ ]` |
+| **Status** | `[x]` |
 | **Exact Source / Reference** | `docs/FINAL_MASTER_BLUEPRINT.md` §`Stage 4` & §`Section 5 (.env.example)` |
 | **Exact Target Files & DynamoDB Tables** | **Create:** `agent-worker/gemini_triage.py`, `agent-worker/jira_client.py`, `agent-worker/tests/test_triage_jira.py` |
 | **Exact Implementation Spec** | 1. Implement `agent-worker/gemini_triage.py` reading `GEMINI_API_KEY` from env (default model `gemini-2.5-pro` / `gemini-1.5-pro`): analyzes anomaly telemetry + resource metadata and returns validated structured JSON `{root_cause, severity, impact, terraform_patch, aws_cli_fix, recommended_action, target_resource}`. When `GEMINI_API_KEY` is blank (offline CI / Floci demo), gracefully produces a structured deterministic fallback response tagged `source: "OFFLINE_FALLBACK"`.<br>2. Implement `agent-worker/jira_client.py` reading `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `JIRA_PROJECT_KEY`: calls Jira Cloud REST v3 (`POST /rest/api/3/issue`) with root cause, severity, and formatted Terraform/CLI remediation snippet, returning `{issueKey, issueUrl, mode}`. When Jira credentials are blank, returns a clean dry-run ticket payload (`mode: "DRY_RUN"`).<br>3. Add unit/contract tests in `agent-worker/tests/test_triage_jira.py` (testing both structured fallback and mocked live HTTP contracts). |
@@ -229,7 +229,7 @@ Whenever the user instructs **"Execute next task"** or **"PASS, proceed"**, Anti
 |---|---|
 | **Task ID** | `4.3` |
 | **Task Name** | Wire `worker.py` -> `safety_floor.py` -> `cg_approvals` + Enrich `Approvals.js` & `docker-compose.yml` |
-| **Status** | `[ ]` |
+| **Status** | `[x]` |
 | **Exact Source / Reference** | `docs/FINAL_MASTER_BLUEPRINT.md` §`Stage 4`; `services/safety_floor.py`; `services/approvals_service_lambda/lambda_function.py`; `src/pages/Approvals.js`; `docker-compose.yml` |
 | **Exact Target Files & DynamoDB Tables** | **Create:** `agent-worker/worker.py`, `agent-worker/tests/test_worker.py`<br>**Modify:** `docker-compose.yml` (add `agent-worker` service), `services/approvals_service_lambda/lambda_function.py` (execute safe approved action + store `jiraIssueUrl`, `rootCause`, `terraformPatch`), `src/pages/Approvals.js`, `src/mocks/demoInterceptor.js`, `services/tests/smoke_test.py` |
 | **Exact Implementation Spec** | 1. Implement `agent-worker/worker.py` loop (supports `--once` for deterministic runs/tests and continuous daemon polling): reads metrics/SQS/alerts -> runs `anomaly_detector` -> calls `gemini_triage` -> calls `jira_client` -> validates proposed action against `safety_floor.validate_action(resource, action)` -> pushes approved-gated proposals into `cg_approvals` (`requestedBy: "agent-worker"`, `jiraIssueKey`, `jiraIssueUrl`, `rootCause`, `terraformPatch`, `awsCliFix`) and records alert/audit rows in `cg_alerts` & `cg_audit_trail`.<br>2. Ensure `safety_floor.py` blocks destructive Level-3 or automated proposals targeting `env=prod`/`production` or RDS even if AI suggests them.<br>3. Add `agent-worker` service to `docker-compose.yml` (non-root container targeting `AWS_ENDPOINT_URL: http://floci:4566`, passing `GEMINI_API_KEY` / `JIRA_*` from host env if set).<br>4. Enrich `src/pages/Approvals.js` & `src/mocks/demoInterceptor.js` to display clickable **Jira Ticket badge**, **Gemini Root Cause summary**, and **copyable Terraform / AWS CLI fix block** inside approval cards before Approve/Reject. |
@@ -341,8 +341,8 @@ Whenever the user instructs **"Execute next task"** or **"PASS, proceed"**, Anti
 | 9 | `3.5.2` | Phase 3.5 | Career V2, Market (`cg_market_data`), Mentor, Interview, Growth Loop & Roadmap (`P.5–P.13`) | `market_intelligence_lambda`, `cg_market_data`, `P.5–P.13` routes | `[x]` |
 | 10 | `3.5.3` | Phase 3.5 | Upgrade `Profile.js` (10-Tab Career Command Center) + `demoInterceptor.js` + `D.2` Check | `src/pages/Profile.js`, `demoInterceptor.js`, `test_d2_isolation_suite.py` | `[x]` |
 | 11 | `4.1` | Phase 4 | Non-Root `agent-worker/` Container & `IsolationForest` Anomaly Detector | `agent-worker/Dockerfile`, `anomaly_detector.py`, `test_anomaly_detector.py` | `[x]` |
-| 12 | `4.2` | Phase 4 | Google AI Studio Pro Triage & Jira Cloud REST Client | `gemini_triage.py`, `jira_client.py`, `test_triage_jira.py` | `[ ]` |
-| 13 | `4.3` | Phase 4 | Wire `worker.py` -> `safety_floor.py` -> `cg_approvals` & Enrich `Approvals.js` | `worker.py`, `docker-compose.yml`, `Approvals.js`, `test_worker.py` | `[ ]` |
+| 12 | `4.2` | Phase 4 | Google AI Studio Pro Triage & Jira Cloud REST Client | `gemini_triage.py`, `jira_client.py`, `test_triage_jira.py` | `[x]` |
+| 13 | `4.3` | Phase 4 | Wire `worker.py` -> `safety_floor.py` -> `cg_approvals` & Enrich `Approvals.js` | `worker.py`, `docker-compose.yml`, `Approvals.js`, `test_worker.py` | `[x]` |
 | 14 | `5.1` | Phase 5 | Modular Terraform IaC (`infra/*.tf` + PITR) & Schema Parity Check (`Q.3, Q.5, Q.8`) | `infra/*.tf`, `scripts/check_schema_parity.py` | `[ ]` |
 | 15 | `5.2` | Phase 5 | Performance/Bundle Gate (`Q.4`) & Compliance Audit Generator (`Q.10`) | `scripts/perf_check.py`, `scripts/compliance_audit_report.py` | `[ ]` |
 | 16 | `5.3` | Phase 5 | Full CI Pipeline (`Q.1, Q.11`), Trivy & OIDC `aws-deploy.yml` / `aws-destroy.yml` | `.github/workflows/deploy.yml`, `aws-deploy.yml`, `aws-destroy.yml` | `[ ]` |

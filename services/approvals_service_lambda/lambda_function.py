@@ -180,6 +180,10 @@ def _handle_create_approval(event, context):
         item["terraformPatch"] = body["terraformPatch"]
     if body.get("awsCliFix"):
         item["awsCliFix"] = body["awsCliFix"]
+    if body.get("severity"):
+        item["severity"] = str(body["severity"]).upper()
+    if body.get("aiConfidence") is not None:
+        item["aiConfidence"] = str(body["aiConfidence"])
 
     approvals_table.put_item(Item=item)
 
@@ -289,7 +293,11 @@ def _handle_decide_approval(event, context):
         result="SUCCESS",
         risk="MEDIUM" if next_status in ("APPROVED", "EXECUTED") else "LOW",
         source_ip=source_ip,
-        extra={"action": item.get("action"), "comment": comment},
+        extra={
+            "action": item.get("action"),
+            "jiraIssueKey": item.get("jiraIssueKey"),
+            "comment": comment,
+        },
     )
 
     return _response(

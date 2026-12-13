@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Check, X, ShieldAlert, Clock, User, FileText, ChevronRight, ShieldCheck } from "lucide-react";
+import { Check, X, ShieldAlert, Clock, User, FileText, ExternalLink, Copy, Sparkles, Terminal } from "lucide-react";
 import { toast } from "../components/Toast";
 import MainLayout from "../layouts/MainLayout";
 import { API_BASE as API } from "../config/api";
@@ -76,6 +76,12 @@ function Approvals() {
 
   const canApprove = ["ADMIN", "TEAMOWNER", "SUPEROWNER"].includes(userRole);
 
+  const copySnippet = (label, text) => {
+    if (!text) return;
+    navigator.clipboard.writeText(text);
+    toast.success(`${label} Copied`, "Remediation snippet copied to clipboard.");
+  };
+
   return (
     <MainLayout active="approvals">
       <div className="page-container">
@@ -101,11 +107,43 @@ function Approvals() {
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 16 }}>
                   
                   <div style={{ flex: 1, minWidth: 280 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 12 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
                       <h3 style={{ fontSize: 16, fontWeight: 600, margin: 0, color: "var(--text-1)", display: "flex", alignItems: "center", gap: 8 }}>
                         {req.action.replace(/_/g, " ")}
                       </h3>
                       {getStatusBadge(req.status)}
+                      {req.severity && (
+                        <span className={`badge ${req.severity === "CRITICAL" || req.severity === "HIGH" ? "badge-red" : "badge-amber"}`}>
+                          {req.severity}
+                        </span>
+                      )}
+                      {req.aiConfidence && (
+                        <span className="badge badge-muted">
+                          AI Confidence: {Math.round(Number(req.aiConfidence) <= 1 ? Number(req.aiConfidence) * 100 : Number(req.aiConfidence))}%
+                        </span>
+                      )}
+                      {req.jiraIssueKey && (
+                        <a
+                          href={req.jiraIssueUrl || "#"}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 5,
+                            padding: "3px 9px",
+                            borderRadius: 12,
+                            fontSize: 11,
+                            fontWeight: 700,
+                            background: "rgba(59, 130, 246, 0.16)",
+                            color: "#60a5fa",
+                            border: "1px solid rgba(59, 130, 246, 0.35)",
+                            textDecoration: "none",
+                          }}
+                        >
+                          <ExternalLink size={11} /> Jira: {req.jiraIssueKey}
+                        </a>
+                      )}
                     </div>
                     
                     <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: 13, color: "var(--text-2)" }}>
@@ -115,12 +153,60 @@ function Approvals() {
                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                         <Clock size={14} /> <span>Created: {new Date(req.createdAt).toLocaleString()}</span>
                       </div>
+                      {req.rootCause && (
+                        <div style={{ background: "rgba(99, 102, 241, 0.08)", border: "1px solid rgba(99, 102, 241, 0.25)", padding: "10px 12px", borderRadius: 6 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 700, color: "#a5b4fc", marginBottom: 4 }}>
+                            <Sparkles size={12} /> Gemini Pro Root Cause Analysis
+                          </div>
+                          <div style={{ fontSize: 12, color: "var(--text-1)", lineHeight: 1.5 }}>{req.rootCause}</div>
+                        </div>
+                      )}
                       <div style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
                         <FileText size={14} style={{ marginTop: 2 }} /> 
                         <div style={{ background: "var(--surface-2)", padding: "8px 12px", borderRadius: 4, fontFamily: "monospace", fontSize: 12, color: "var(--blue)" }}>
                           {JSON.stringify(req.actionPayload)}
                         </div>
                       </div>
+                      {req.terraformPatch && (
+                        <div style={{ background: "rgba(0, 0, 0, 0.28)", border: "1px solid var(--border)", borderRadius: 6, padding: 10 }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                            <span style={{ fontSize: 11, fontWeight: 700, color: "var(--muted)", display: "flex", alignItems: "center", gap: 5 }}>
+                              <Terminal size={12} /> Terraform Remediation Patch
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => copySnippet("Terraform Patch", req.terraformPatch)}
+                              style={{
+                                display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11,
+                                padding: "3px 8px", borderRadius: 4, background: "var(--surface-2)",
+                                border: "1px solid var(--border)", color: "var(--text)", cursor: "pointer",
+                              }}
+                            >
+                              <Copy size={11} /> Copy Terraform
+                            </button>
+                          </div>
+                          <pre style={{ margin: 0, fontSize: 11, color: "#34d399", overflowX: "auto", fontFamily: "monospace" }}>{req.terraformPatch}</pre>
+                        </div>
+                      )}
+                      {req.awsCliFix && (
+                        <div style={{ background: "rgba(0, 0, 0, 0.28)", border: "1px solid var(--border)", borderRadius: 6, padding: 10 }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                            <span style={{ fontSize: 11, fontWeight: 700, color: "var(--muted)" }}>AWS CLI Fix</span>
+                            <button
+                              type="button"
+                              onClick={() => copySnippet("AWS CLI", req.awsCliFix)}
+                              style={{
+                                display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11,
+                                padding: "3px 8px", borderRadius: 4, background: "var(--surface-2)",
+                                border: "1px solid var(--border)", color: "var(--text)", cursor: "pointer",
+                              }}
+                            >
+                              <Copy size={11} /> Copy CLI
+                            </button>
+                          </div>
+                          <code style={{ fontSize: 11, color: "#93c5fd", wordBreak: "break-all" }}>{req.awsCliFix}</code>
+                        </div>
+                      )}
                     </div>
                   </div>
 

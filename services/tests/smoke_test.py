@@ -254,7 +254,7 @@ def run_smoke_suite(base_url: str) -> Tuple[List[Dict[str, Any]], bool]:
     ok = st == 200 and isinstance(data, (dict, list))
     record("Notifications", "GET", "/notifications", st, ok, "channels loaded" if ok else raw[:100])
 
-    # 9. Task 2A.1: Universal Change Approvals Workflow (Module M.8)
+    # 9. Task 2A.1 & 4.3: Universal Change Approvals Workflow (Module M.8 + AI/Jira Enrichment)
     st, data, raw = http_call(
         base_url,
         "POST",
@@ -263,6 +263,13 @@ def run_smoke_suite(base_url: str) -> Tuple[List[Dict[str, Any]], bool]:
         payload={
             "action": "AUTOMATION_EXECUTE",
             "actionPayload": {"instanceId": "i-localdemo00000001", "reason": "Stage 2A.1 smoke test"},
+            "jiraIssueKey": "CG-SMOKE-1",
+            "jiraIssueUrl": "https://jira-dry-run.local/browse/CG-SMOKE-1",
+            "rootCause": "Synthetic CPU anomaly test",
+            "terraformPatch": 'resource "aws_instance" "demo" { monitoring = true }',
+            "awsCliFix": "aws ec2 describe-instances --instance-ids i-localdemo00000001",
+            "severity": "HIGH",
+            "aiConfidence": 0.94,
         },
     )
     created_approval_id = data.get("approvalId") if isinstance(data, dict) else None

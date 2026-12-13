@@ -42,3 +42,28 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
+
+  agent-worker:
+    build:
+      context: .
+      dockerfile: agent-worker/Dockerfile
+    container_name: cloud-guardian-agent-worker
+    depends_on:
+      - floci
+      - backend
+    environment:
+      AWS_ENDPOINT_URL: http://floci:4566
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      DEFAULT_ADMIN_EMAIL: admin@cloudguardian.local
+      DEFAULT_TENANT_ID: demo-org-001
+      DEFAULT_INSTANCE_ID: i-localdemo00000001
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-pro}
+      JIRA_BASE_URL: ${JIRA_BASE_URL:-}
+      JIRA_EMAIL: ${JIRA_EMAIL:-}
+      JIRA_API_TOKEN: ${JIRA_API_TOKEN:-}
+      JIRA_PROJECT_KEY: ${JIRA_PROJECT_KEY:-CG}
+      AGENT_POLL_INTERVAL: "60"
+    restart: unless-stopped
